@@ -1,0 +1,86 @@
+@testable import ComponentCatalog
+import FritzChatCore
+@testable import FritzUI
+import XCTest
+
+@MainActor final class CatalogTests: XCTestCase {
+    func testSearchCombinesModuleAndNestedComponentAcrossWords() {
+        let matches = Example.allCases.filter { $0.info.matches("  fritzUI    USAGEfooter ") }
+        XCTAssertEqual(matches, [.messages])
+        XCTAssertTrue(Example.allCases.filter { $0.info.matches("Bonsplit Markdown") }.isEmpty)
+    }
+
+    func testChangingProjectsPreservesEachConversationAndDraft() {
+        let workspace = SampleWorkspace()
+        let original = workspace.project
+        workspace.chat.draft.updateText("Finish the packing list")
+        workspace.create("New project", modelID: "summit")
+        XCTAssertTrue(workspace.chat.turns.isEmpty)
+        XCTAssertTrue(workspace.chat.draft.text.isEmpty)
+        XCTAssertEqual(workspace.chat.modelID, "summit")
+        let first = workspace.chat
+        first.draft.updateText("Second project")
+        workspace.newChat()
+        workspace.project.update(first.id, .archive)
+        workspace.selection.wrappedValue = original.id
+        XCTAssertEqual(workspace.chat.draft.text, "Finish the packing list")
+        XCTAssertFalse(workspace.chat.turns.isEmpty)
+        XCTAssertFalse(workspace.project.chats.contains { $0.id == first.id })
+        XCTAssertTrue(first.archived)
+    }
+
+    func testDeletingLastConversationLeavesAnotherUsableChat() {
+        let project = SampleProject("Field notes", chat: SampleChat())
+        let removed = project.chat.id
+        project.update(removed, .delete)
+        XCTAssertFalse(project.chats.contains { $0.id == removed })
+        XCTAssertTrue(project.chat.turns.isEmpty)
+        project.chat.draft.updateText("Start over")
+        project.chat.send()
+        XCTAssertEqual(project.chat.turns.first?.prompt, "Start over")
+    }
+
+    func testStoppedReplyCannotAppendToNextMessage() async throws {
+        let chat = SampleChat(populated: false)
+        chat.draft.updateText("First")
+        chat.send()
+        let firstID = try XCTUnwrap(chat.request)
+        chat.stop()
+        chat.draft.updateText("Second")
+        chat.send()
+        await chat.respond(to: firstID)
+        XCTAssertEqual(chat.turns.map(\.prompt), ["First", "Second"])
+        XCTAssertEqual(chat.turns.map(\.interrupted), [true, false])
+        XCTAssertTrue(chat.turns.allSatisfy { $0.reply.isEmpty })
+        XCTAssertTrue(chat.responding)
+    }
+
+    func testCatalogInstallCanBeCanceledAndRetriedAfterFailure() async throws {
+        let models = SampleModels()
+        let choice = try XCTUnwrap(models.nativeModelCatalog.first { !models.installedIDs.contains($0.id) })
+        let transfer = models.modelDownloads.transfer(for: choice, store: models)
+        XCTAssertNotNil(transfer.install())
+        transfer.stopDownload()
+        XCTAssertFalse(transfer.isDownloading)
+        models.failDownloads = true
+        XCTAssertNotNil(transfer.install())
+        try await waitForCompletion(transfer)
+        guard case .failed = transfer.state else { return XCTFail("Expected an interrupted transfer") }
+        XCTAssertFalse(models.installedIDs.contains(choice.id))
+        XCTAssertEqual(models.modelDownloads.completedDownloads, 0)
+
+        models.failDownloads = false
+        let id = try XCTUnwrap(transfer.install())
+        try await waitForCompletion(transfer)
+        XCTAssertEqual(transfer.state, .installed)
+        XCTAssertEqual(transfer.completedDownloadID, id)
+        XCTAssertTrue(models.installedIDs.contains(choice.id))
+        XCTAssertEqual(models.modelDownloads.completedDownloads, 1)
+    }
+
+    private func waitForCompletion(_ transfer: ModelTransfer) async throws {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(10))
+        while transfer.isDownloading && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(25)) }
+        XCTAssertFalse(transfer.isDownloading, "The transfer did not finish")
+    }
+}
