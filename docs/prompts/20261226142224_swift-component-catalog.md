@@ -13,3 +13,7 @@
 ## Follow-up monitoring after the gallery and workspace updates
 
 > Monitor the ready PR for gabriel/swift-component-catalog branch codex/swift-component-catalog in /Users/gabe/.codex/worktrees/cc1a/swift-component-catalog. Use gh to verify all automatic checks on the latest head through completion. Diagnose failures, notify the parent before editing, fix any caused by this change in this checkout only, commit and push necessary fixes, and monitor each updated head until green. Preserve unrelated changes and follow repository guidance. Do not merge, deploy, publish releases, run local tests, launch apps locally, use credentials for testing or change the other repositories. Report the PR link, latest SHA, checks, run links and any blockers. This delegation is logged in docs/prompts/20261226142224_swift-component-catalog.md.
+
+## Native window verification
+
+> Monitor the latest head of gabriel/swift-component-catalog PR #1 through completion as previously instructed. The app test now hosts its own native windows. Report checks, latest SHA, run URL and any blockers. Do not edit another checkout or run local tests.
