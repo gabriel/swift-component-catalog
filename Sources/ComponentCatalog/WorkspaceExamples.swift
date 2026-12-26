@@ -16,6 +16,10 @@ final class SampleProject: Identifiable {
         chats = [chat] + history
     }
 
+    var history: [ChatHistoryItem<UUID>] {
+        chats.map { ChatHistoryItem(id: $0.id, title: $0.title, updated: $0.created, archived: $0.archived) }
+    }
+
     func newChat() {
         let next = SampleChat("New Chat", populated: false)
         next.modelID = chat.modelID
@@ -50,6 +54,7 @@ final class SampleWorkspace {
     var project: SampleProject
     var chat: SampleChat { project.chat }
     var creatingProject = false
+    var showsThreads = false
 
     init() {
         let notes = SampleChat("Earlier notes")
@@ -60,6 +65,16 @@ final class SampleWorkspace {
     }
 
     func newChat() { project.newChat() }
+
+    func owner(of chatID: UUID) -> SampleProject? {
+        projects.first { project in project.chats.contains { $0.id == chatID } }
+    }
+
+    func selectChat(_ id: UUID) {
+        guard let owner = owner(of: id) else { return }
+        owner.select(id)
+        project = owner
+    }
 
     func create(_ name: String, modelID: String) {
         let next = SampleProject(name, chat: SampleChat("New Chat", populated: false))
@@ -85,26 +100,41 @@ struct WorkspaceDemo: View {
         if workspace.creatingProject {
             ProjectSetupExample(create: workspace.create, cancel: { workspace.creatingProject = false })
         } else {
-            ChatProjectsSplitView(
-                projects: workspace.projects.map { ChatProjectItem(id: $0.id, name: $0.name) },
-                selection: workspace.selection, create: { workspace.creatingProject = true },
-                edit: { id in editing = workspace.projects.first { $0.id == id } }
-            ) {
-                ChatSurface(chat: workspace.chat)
-                    .id(workspace.chat.id)
-                    .chatDetailSurface()
-                    .toolbar {
-                        ChatWorkspaceToolbar(projectName: workspace.project.name, canStart: true, canSwitch: true,
-                                             newChat: workspace.newChat, showsHistory: $showsHistory) {
-                            SampleHistory(project: workspace.project)
-                        } actions: {
-                            SampleModelButton(selection: Binding(get: { workspace.chat.modelID },
-                                                                 set: { workspace.chat.modelID = $0 }))
-                        }
+            Group {
+                if workspace.showsThreads {
+                    NavigationSplitView {
+                        SampleThreads(workspace: workspace, editing: $editing)
+                            .navigationSplitViewColumnWidth(min: 195, ideal: 255, max: 380)
+                    } detail: {
+                        conversation
                     }
+                } else {
+                    ChatProjectsSplitView(
+                        projects: workspace.projects.map { ChatProjectItem(id: $0.id, name: $0.name) },
+                        selection: workspace.selection, create: { workspace.creatingProject = true },
+                        edit: { id in editing = workspace.projects.first { $0.id == id } }
+                    ) {
+                        conversation
+                    }
+                }
             }
             .sheet(item: $editing) { EditProject(project: $0) }
         }
+    }
+
+    private var conversation: some View {
+        ChatSurface(chat: workspace.chat)
+            .id(workspace.chat.id)
+            .chatDetailSurface()
+            .toolbar {
+                ChatWorkspaceToolbar(projectName: workspace.project.name, canStart: true, canSwitch: true,
+                                     newChat: workspace.newChat, showsHistory: $showsHistory) {
+                    SampleHistory(project: workspace.project)
+                } actions: {
+                    SampleModelButton(selection: Binding(get: { workspace.chat.modelID },
+                                                         set: { workspace.chat.modelID = $0 }))
+                }
+            }
     }
 }
 
@@ -113,7 +143,7 @@ private struct SampleHistory: View {
 
     var body: some View {
         ChatHistoryPopover(canSwitch: true) {
-            project.chats.map { ChatHistoryItem(id: $0.id, title: $0.title, updated: $0.created, archived: $0.archived) }
+            project.history
         } select: { id in
             project.select(id)
         } update: { id, action in
@@ -149,19 +179,25 @@ private struct EditProject: View {
 }
 
 struct ProjectsExample: View {
-    let workspace: SampleWorkspace
+    @Bindable var workspace: SampleWorkspace
     @Environment(\.openWindow) private var openWindow
     @State private var editing: SampleProject?
     @State private var showsHistory = false
 
     var body: some View {
-        ExampleColumn {
+        ExampleColumn(minimumWidth: 485) {
             HStack {
                 ChatNewProjectButton {
                     workspace.creatingProject = true
                     openWindow(id: "main")
                 }
                 Spacer()
+                Picker("Sidebar", selection: $workspace.showsThreads) {
+                    Text("Projects").tag(false)
+                    Text("Chat Threads").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .fixedSize()
                 FritzButton("Open Workspace", isPrimary: true) { openWindow(id: "main") }
             }
             Divider()
@@ -171,6 +207,7 @@ struct ProjectsExample: View {
                         .foregroundStyle(.tint)
                     Button(project.name) { workspace.project = project }
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(project.id == workspace.project.id ? .isSelected : [])
                     Spacer()
                     Text(project.chat.title).foregroundStyle(.secondary).lineLimit(1)
                     FritzIconButton("Project Settings", systemImage: "ellipsis") { editing = project }

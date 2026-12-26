@@ -24,6 +24,10 @@ public enum FritzWindowStyle {
     public static let contentBackgroundNSColor = BonsplitColors.selectedBackground
     public static let workspaceBackground = Color(nsColor: workspaceBackgroundNSColor)
     public static let contentBackground = Color(nsColor: contentBackgroundNSColor)
+
+    public static func settingsBackground(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? contentBackground.mix(with: .indigo, by: 0.08, in: .device) : contentBackground
+    }
 }
 
 /// Match the native fullscreen toolbar while retaining Fritz's windowed palette.

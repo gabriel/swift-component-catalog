@@ -1,5 +1,6 @@
 @testable import ComponentCatalog
 import FritzChatCore
+import FritzModelCore
 @testable import FritzUI
 import XCTest
 
@@ -27,6 +28,24 @@ import XCTest
         XCTAssertFalse(workspace.chat.turns.isEmpty)
         XCTAssertFalse(workspace.project.chats.contains { $0.id == first.id })
         XCTAssertTrue(first.archived)
+    }
+
+    func testSelectingAndArchivingThreadsUsesTheirOwningProject() throws {
+        let workspace = SampleWorkspace()
+        let original = workspace.project
+        let thread = try XCTUnwrap(original.history.first { $0.id != original.chat.id && !$0.archived })
+        workspace.create("Field notes", modelID: "coast")
+        let secondID = workspace.chat.id
+        workspace.selectChat(thread.id)
+        XCTAssertTrue(workspace.project === original)
+        XCTAssertEqual(workspace.chat.id, thread.id)
+        workspace.owner(of: thread.id)?.update(thread.id, .archive)
+        XCTAssertNotEqual(workspace.chat.id, thread.id)
+        XCTAssertTrue(original.history.contains { $0.id == thread.id && $0.archived })
+        workspace.selectChat(secondID)
+        workspace.owner(of: thread.id)?.update(thread.id, .restore)
+        XCTAssertEqual(workspace.chat.id, secondID)
+        XCTAssertTrue(original.history.contains { $0.id == thread.id && !$0.archived })
     }
 
     func testDeletingLastConversationLeavesAnotherUsableChat() {
@@ -57,7 +76,11 @@ import XCTest
 
     func testCatalogInstallCanBeCanceledAndRetriedAfterFailure() async throws {
         let models = SampleModels()
-        let choice = try XCTUnwrap(models.nativeModelCatalog.first { !models.installedIDs.contains($0.id) })
+        let choice = try XCTUnwrap(models.nativeModelCatalog.first { !$0.isArchived && !models.installedIDs.contains($0.id) })
+        let before = try XCTUnwrap(models.availableModels.first {
+            ModelsLocation.local.contains($0) && $0.modelID == choice.id
+        })
+        XCTAssertNil(models.setupConnection(for: before))
         let transfer = models.modelDownloads.transfer(for: choice, store: models)
         XCTAssertNotNil(transfer.install())
         transfer.stopDownload()
@@ -76,6 +99,13 @@ import XCTest
         XCTAssertEqual(transfer.completedDownloadID, id)
         XCTAssertTrue(models.installedIDs.contains(choice.id))
         XCTAssertEqual(models.modelDownloads.completedDownloads, 1)
+
+        // Saving a freshly installed model should replace its catalog row in place.
+        let connection = ProviderConnection(name: choice.name, provider: before.provider, modelID: choice.id)
+        try await models.save(connection, key: "")
+        let saved = models.availableModels.filter { ModelsLocation.local.contains($0) && $0.modelID == choice.id }
+        XCTAssertEqual(saved.map(\.connectionID), [connection.id])
+        XCTAssertEqual(models.setupConnection(for: before), connection)
     }
 
     private func waitForCompletion(_ transfer: ModelTransfer) async throws {

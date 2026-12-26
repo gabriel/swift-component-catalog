@@ -10,8 +10,8 @@ public struct ModelManagementHeader<Actions: View>: View {
   @ViewBuilder let actions: Actions
 
   public init(
-    _ title: String, description: String? = nil, background: Color,
-    @ViewBuilder actions: () -> Actions
+    _ title: String, description: String? = nil, background: Color = FritzWindowStyle.workspaceBackground,
+    @ViewBuilder actions: () -> Actions = { EmptyView() }
   ) {
     self.title = title
     self.description = description

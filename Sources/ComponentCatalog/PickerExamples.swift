@@ -59,7 +59,7 @@ struct ModelPickerExample: View {
     @State private var useAccent = false
 
     var body: some View {
-        ExampleColumn {
+        ExampleColumn(minimumWidth: 440) {
             HStack {
                 SampleModelButton(selection: $selected)
                 Spacer()
@@ -93,10 +93,8 @@ struct ProviderPickerExample: View {
     @State private var selection = Self.providers[0]
 
     var body: some View {
-        ExampleColumn {
-            LabeledContent("Provider") {
-                ProviderPicker(selection: selection, providers: Self.providers, categories: Self.categories) { selection = $0 }
-            }
+        ExampleColumn(minimumWidth: 500) {
+            ProviderPicker(selection: selection, providers: Self.providers, categories: Self.categories) { selection = $0 }
             ProviderPickerContent(selection: selection, categories: Self.categories, providers: Self.providers) {
                 selection = $0
             }

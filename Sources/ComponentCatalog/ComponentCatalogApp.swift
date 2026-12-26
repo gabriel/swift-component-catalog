@@ -11,10 +11,10 @@ final class Samples {
     var appearance = AppAppearance.system
 
     func reset(_ example: Example) {
-        switch example.info.group {
-        case .workspace: workspace = SampleWorkspace()
-        case .models: models = SampleModels()
-        case .settings: updater = SampleUpdater()
+        switch example {
+        case .projects: workspace = SampleWorkspace()
+        case .providers, .catalogs, .downloads, .storage, .sessions, .ollama: models = SampleModels()
+        case .updates: updater = SampleUpdater()
         default: break
         }
     }
@@ -45,7 +45,9 @@ struct ComponentCatalogApp: App {
                     .keyboardShortcut("0")
             }
             ChatWorkspaceCommands(
-                canStartChat: true, canCreateProject: true, canStop: samples.workspace.chat.responding,
+                canStartChat: !samples.workspace.creatingProject,
+                canCreateProject: !samples.workspace.creatingProject,
+                canStop: samples.workspace.chat.responding,
                 newChat: { samples.workspace.newChat() },
                 newProject: { samples.workspace.creatingProject = true },
                 stop: { samples.workspace.chat.stop() },

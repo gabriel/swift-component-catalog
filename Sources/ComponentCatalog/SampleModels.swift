@@ -50,8 +50,27 @@ final class SampleModels: ModelsCatalogStore, ModelsCatalogRuntime {
     var installedLocalModelIDs: Set<String> { installedIDs }
     var discoveryErrors: [UUID: String] { [:] }
     var recentIDs: [String] { [] }
-    var availableModels: [ChatModelOption] { options(for: .llm) }
-    var decisionModels: [ChatModelOption] { options(for: .decision) }
+    private let remoteModels = RemoteModelIndex.bundled.chatModels
+    private let remoteDecisions = AIProviderKind.allCases.compactMap { provider -> ChatModelOption? in
+        guard let model = provider.decisionModel else { return nil }
+        return ChatModelOption(id: "decision:\(provider.id)", displayName: model.displayName,
+                               provider: provider, modelID: model.id)
+    }
+
+    // A catalog entry can be available for setup before it has a saved connection.
+    var availableModels: [ChatModelOption] {
+        let configured = connections.flatMap { connection in
+            (catalog[connection.id] ?? []).map { ChatModelOption(connection: connection, model: $0) }
+        }
+        let builtIn = nativeModelCatalog.map { model in
+            ChatModelOption(id: "local:\(model.id)", displayName: model.name,
+                            provider: model.category == .llm ? .fritz : .ollaya, modelID: model.id, context: model.context)
+        }
+        let configuredKeys = Set(configured.map(\.usageKey))
+        return configured + (builtIn + remoteModels + remoteDecisions).filter { !configuredKeys.contains($0.usageKey) }
+    }
+
+    var decisionModels: [ChatModelOption] { availableModels.filter { $0.category == .decision } }
 
     init() {
         huggingFaceImport.query = "sample/coast-gguf"
@@ -62,19 +81,9 @@ final class SampleModels: ModelsCatalogStore, ModelsCatalogRuntime {
         }
     }
 
-    private func options(for category: AIModelCategory) -> [ChatModelOption] {
-        connections.filter { $0.provider.category == category }.flatMap { connection in
-            (catalog[connection.id] ?? []).map { model in
-                ChatModelOption(id: "\(connection.id)/\(model.id)", displayName: model.displayName,
-                                provider: connection.provider, modelID: model.id, connectionName: connection.name,
-                                connectionID: connection.id, source: .configured, baseURL: connection.baseURL)
-            }
-        }
-    }
-
     private func fixtures(for connection: ProviderConnection) -> [DiscoveredAIModel] {
         if connection.provider.isNative {
-            return nativeModelCatalog.filter { $0.category == connection.provider.category }.map(\.model)
+            return nativeModelCatalog.filter { $0.id == connection.modelID }.map(\.model)
         }
         let id = connection.modelID.isEmpty ? "grove" : connection.modelID
         return [.init(id: id, displayName: id.capitalized)]
@@ -96,7 +105,10 @@ final class SampleModels: ModelsCatalogStore, ModelsCatalogRuntime {
     }
 
     func setupConnection(for model: ChatModelOption) -> ProviderConnection? {
-        saved.first { $0.id == model.connectionID }
+        saved.first { connection in
+            connection.id == model.connectionID
+                || (connection.provider == model.provider && connection.modelID == model.modelID)
+        }
     }
 
     func save(_ connection: ProviderConnection, key: String) async throws {

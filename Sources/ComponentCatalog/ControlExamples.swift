@@ -140,3 +140,42 @@ struct SearchExample: View {
         }
     }
 }
+
+struct ListsExample: View {
+    @State private var selected: String? = SamplePicker.models.first?.id
+    @State private var showTable: Bool
+    @State private var useCustomBackground = false
+
+    init(showTable: Bool = false) {
+        _showTable = State(initialValue: showTable)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ModelManagementHeader("Models", description: SamplePicker.name(selected)) {
+                Picker("Layout", selection: $showTable) {
+                    Text("List").tag(false)
+                    Text("Table").tag(true)
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+            }
+            Group {
+                if showTable {
+                    Table(SamplePicker.models, selection: $selected) {
+                        TableColumn("Model", value: \.displayName)
+                        TableColumn("Identifier", value: \.modelID)
+                    }
+                } else {
+                    List(SamplePicker.models, selection: $selected) { model in
+                        LabeledContent(model.displayName, value: model.modelID)
+                    }
+                    .listStyle(.inset)
+                }
+            }
+            .fritzListSurface(background: useCustomBackground ? FritzWindowStyle.contentBackground : nil)
+            Toggle("Use window background", isOn: $useCustomBackground)
+                .padding()
+        }
+    }
+}

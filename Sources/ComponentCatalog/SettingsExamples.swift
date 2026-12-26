@@ -61,6 +61,7 @@ struct SampleSettings: View {
 }
 
 private struct SampleMCP: MCPSettingsConnection {
+    let isAvailable = true
     let executableURL = URL(filePath: "/Sample/ComponentCatalog")
     func configuration() throws -> String { #"{"mcpServers":{"sample":{"command":"/Sample/ComponentCatalog"}}}"# }
     func test() async throws { try await Task.sleep(for: .milliseconds(300)) }
@@ -179,5 +180,52 @@ private actor SampleIntegration: IntegrationTransport {
             "group_access": connected ? [group] : [], "remote_enabled": remote, "remote_epoch": "demo",
         ]
         return try JSONSerialization.data(withJSONObject: ["connection": connection])
+    }
+}
+
+struct ConnectionsExample: View {
+    enum Feedback: String, CaseIterable {
+        case none = "None", denied = "Access Denied", error = "Error"
+
+        var issue: ConnectedAppIssue? {
+            switch self {
+            case .none: nil
+            case .denied: .denied("Contacts")
+            case .error: .failure("The sample account is offline.")
+            }
+        }
+    }
+
+    @State private var contacts = false
+    @State private var calendar = true
+    @State private var source = "Personal"
+    @State private var feedback = Feedback.denied
+
+    var body: some View {
+        SettingsForm {
+            Section("Sample account") {
+                Picker("Contacts feedback", selection: $feedback) {
+                    ForEach(Feedback.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+            }
+            Section {
+                ConnectedAppRow("Contacts", appName: "Catalog", isOn: $contacts, issue: feedback.issue)
+                ConnectedAppRow("Calendar", appName: "Catalog", isOn: $calendar, issue: nil) {
+                    if calendar {
+                        Picker("Source", selection: $source) {
+                            Text("Personal").tag("Personal")
+                            Text("Work").tag("Work")
+                        }
+                        .labelsHidden()
+                        .fixedSize()
+                    }
+                }
+            } header: {
+                Text("Sample connections")
+            } footer: {
+                Text("Simulated permissions · No account access")
+            }
+        }
+        .toggleStyle(.switch)
     }
 }

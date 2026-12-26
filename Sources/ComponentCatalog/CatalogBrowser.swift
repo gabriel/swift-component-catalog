@@ -39,6 +39,8 @@ struct CatalogBrowser: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(FritzWindowStyle.contentBackground)
                     .chatDetailSurface()
+                    .navigationSplitViewColumnWidth(min: selected == .projectSetup ? ChatLayout.minimumWindowWidth : 420,
+                                                    ideal: 800)
                     .toolbar {
                         ToolbarItem(placement: .principal) {
                             Text(selected.info.title).font(.headline).accessibilityAddTraits(.isHeader)
@@ -92,7 +94,7 @@ private struct ComponentInspector: View {
                         HStack {
                             Text(module.rawValue)
                             Spacer()
-                            Button("Copy import", systemImage: "doc.on.doc") {
+                            Button("Copy import \(module.rawValue)", systemImage: "doc.on.doc") {
                                 _ = copySample("import \(module.rawValue)")
                             }
                             .buttonStyle(.borderless)
@@ -125,6 +127,7 @@ struct ExampleView: View {
         case .buttons: ButtonsExample()
         case .dialogs: DialogsExample()
         case .search: SearchExample()
+        case .lists: ListsExample()
         case .modelPicker: ModelPickerExample()
         case .providerPicker: ProviderPickerExample()
         case .providers: ProvidersExample(models: samples.models)
@@ -133,6 +136,7 @@ struct ExampleView: View {
         case .storage: StorageExample(models: samples.models)
         case .sessions: SessionsExample(models: samples.models)
         case .ollama: OllamaExample(models: samples.models)
+        case .connections: ConnectionsExample()
         case .service, .mcp, .remote, .whatsApp: IntegrationExample(example: example)
         case .updates: UpdatesExample(updater: samples.updater)
         }
@@ -141,16 +145,21 @@ struct ExampleView: View {
 
 /// Use the same readable column for small examples. Tables and windows get the entire detail area.
 struct ExampleColumn<Content: View>: View {
+    var minimumWidth: CGFloat = 360
     @ViewBuilder var content: () -> Content
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24, content: content)
-                .frame(maxWidth: 660, alignment: .leading)
-                .padding(28)
-                .frame(maxWidth: .infinity)
+        GeometryReader { proxy in
+            // The real provider picker and Ollama panel have fixed widths. Keep all
+            // controls reachable when an inspector narrows the detail column.
+            ScrollView([.horizontal, .vertical]) {
+                VStack(alignment: .leading, spacing: 24, content: content)
+                    .frame(width: max(minimumWidth, min(660, proxy.size.width - 56)), alignment: .leading)
+                    .padding(28)
+                    .frame(minWidth: proxy.size.width)
+            }
+            .scrollBounceBehavior(.basedOnSize)
         }
-        .scrollBounceBehavior(.basedOnSize)
     }
 }
 

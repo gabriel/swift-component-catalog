@@ -155,9 +155,6 @@ public struct MCPSettingsView: View {
   }
 
   private var mcpIsAvailable: Bool {
-    guard let mcpExecutableURL else {
-      return false
-    }
-    return FileManager.default.isExecutableFile(atPath: mcpExecutableURL.path)
+    connection?.isAvailable == true
   }
 }

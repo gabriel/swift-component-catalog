@@ -42,9 +42,9 @@ struct ExampleInfo {
 enum Example: String, Identifiable, CaseIterable {
     case conversation, composer, messages, activity, markdown
     case projects, projectSetup, tabs
-    case buttons, dialogs, search
+    case buttons, dialogs, search, lists
     case modelPicker, providerPicker, providers, catalogs, downloads, storage, sessions, ollama
-    case service, mcp, remote, whatsApp, updates
+    case connections, service, mcp, remote, whatsApp, updates
 
     var id: Self { self }
 
@@ -78,7 +78,8 @@ enum Example: String, Identifiable, CaseIterable {
         case .projects:
             .init(.workspace, "Projects & History", "sidebar.left", [
                 .chat: ["ChatProjectsSplitView", "ChatWorkspaceToolbar", "ChatWorkspaceCommands", "ChatHistoryPopover",
-                        "ChatNewProjectButton", "ChatProjectSettings", "FritzWindowStyle", "AppAppearance",
+                        "ChatNewProjectButton", "ChatProjectSettings", "ProjectChatThreads",
+                        "ChatThreadItem", "ChatThreadProject", "FritzWindowStyle", "AppAppearance",
                         "fritzWindowStyle", "fritzWindowBackground", "chatDetailSurface"],
                 .chatCore: ["ChatHistoryItem", "ChatHistoryAction"],
             ])
@@ -103,6 +104,10 @@ enum Example: String, Identifiable, CaseIterable {
         case .search:
             .init(.controls, "Search & Wrapping", "magnifyingglass", [
                 .ui: ["FritzSearchField", "WrappingHStackLayout", "SettingsInfo", "settingsInfo"],
+            ])
+        case .lists:
+            .init(.controls, "Lists & Tables", "tablecells", [
+                .chat: ["FritzListSurface", "fritzListSurface"], .ui: ["ModelManagementHeader"],
             ])
         case .modelPicker:
             .init(.models, "Model Picker", "checklist", [
@@ -143,6 +148,10 @@ enum Example: String, Identifiable, CaseIterable {
             ])
         case .ollama:
             .init(.models, "Ollama", "desktopcomputer", [.ui: ["OllamaModelsView", "OllamaModelItem"]])
+        case .connections:
+            .init(.settings, "Connected Apps", "link", [
+                .ui: ["ConnectedAppRow", "ConnectionFeedback"], .modelCore: ["ConnectedAppIssue"],
+            ])
         case .service:
             .init(.settings, "Service", "gearshape.2", [.ui: ["ServiceSettingsView", "ServiceSettingsConfiguration", "fritzSettingsTitleStyle"]])
         case .mcp:

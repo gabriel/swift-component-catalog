@@ -211,7 +211,7 @@ struct OllamaExample: View {
     @State private var status = "Sample connection"
 
     var body: some View {
-        ExampleColumn {
+        ExampleColumn(minimumWidth: 600) {
             HStack {
                 Toggle("Connected", isOn: $connected)
                 Toggle("Simulate Failure", isOn: $models.failDownloads)
