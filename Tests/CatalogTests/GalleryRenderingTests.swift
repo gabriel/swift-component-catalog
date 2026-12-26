@@ -39,8 +39,54 @@ import XCTest
         }
     }
 
-    private func render<V: View>(_ view: V, name: String, title: String?, scheme: ColorScheme,
-                                 width: Int = 840, height: Int = 700) async throws {
+    func testConversationRestoresOlderRowAndReturnsToLatest() async throws {
+        let transcript = ChatTranscript(idType: Int64.self)
+        let frames = RowFrames()
+        let conversation = ChatConversation(transcript: transcript, isResponding: false) {
+            ForEach(Int64(0)..<20, id: \.self) { id in
+                ChatUserMessage(content: "Message \(id + 1)")
+                    .frame(minHeight: 60)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("transcript")) } action: {
+                        frames.rows[id] = $0
+                    }
+                    .id(id)
+            }
+        } composer: {
+            Text("Draft").frame(height: 60)
+        }
+        .coordinateSpace(.named("transcript"))
+
+        try await withPanel(conversation, name: "reading-position", title: "Conversation",
+                            scheme: .light, width: 720, height: 560) { _ in
+            try await frames.requireVisible(19, in: transcript)
+            XCTAssertLessThan(try XCTUnwrap(frames.rows[0]).maxY, 0)
+            transcript.scroll = ChatScrollState(followsLatest: false)
+            transcript.position.scrollTo(id: Int64(0), anchor: .top)
+            try await frames.requireVisible(0, in: transcript)
+            XCTAssertGreaterThan(try XCTUnwrap(frames.rows[19]).minY, transcript.viewportHeight)
+            transcript.scroll = ChatScrollState()
+            transcript.followLatest()
+            try await frames.requireVisible(19, in: transcript)
+        }
+    }
+
+    @MainActor private final class RowFrames {
+        var rows: [Int64: CGRect] = [:]
+
+        func requireVisible(_ id: Int64, in transcript: ChatTranscript) async throws {
+            let deadline = ContinuousClock.now + .seconds(3)
+            while ContinuousClock.now < deadline {
+                if let row = rows[id], row.height > 0, row.minY >= -1, row.maxY <= transcript.viewportHeight + 1 {
+                    return
+                }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            XCTFail("Row \(id) was outside the \(transcript.viewportHeight) pt viewport, frame \(String(describing: rows[id]))")
+        }
+    }
+
+    private func withPanel<V: View>(_ view: V, name: String, title: String?, scheme: ColorScheme,
+                                    width: Int, height: Int, inspect: (NSWindow) async throws -> Void) async throws {
         let label = "\(name)-\(scheme == .dark ? "dark" : "light")"
         FileHandle.standardError.write(Data("Rendering \(label)\n".utf8))
         // A stuck AppKit layout can block even XCTest's main-thread timeout handling.
@@ -86,6 +132,17 @@ import XCTest
         window.layoutIfNeeded()
         try await Task.sleep(for: .milliseconds(200))
         window.layoutIfNeeded()
+        try await inspect(window)
+    }
+
+    private func render<V: View>(_ view: V, name: String, title: String?, scheme: ColorScheme,
+                                 width: Int = 840, height: Int = 700) async throws {
+        try await withPanel(view, name: name, title: title, scheme: scheme, width: width, height: height) { window in
+            try await verify(window, label: "\(name)-\(scheme == .dark ? "dark" : "light")")
+        }
+    }
+
+    private func verify(_ window: NSWindow, label: String) async throws {
         let bitmap = try await capture(window)
 
         if let path = ProcessInfo.processInfo.environment["CATALOG_PREVIEW_DIRECTORY"] {

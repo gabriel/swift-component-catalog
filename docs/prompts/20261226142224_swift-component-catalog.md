@@ -21,3 +21,7 @@
 ## Shared transcript verification
 
 > Monitor the latest head of gabriel/swift-component-catalog PR #1 after the shared chat scrolling fix, through completion as previously instructed. Report checks, SHA and run URL. Do not run local tests or edit another checkout.
+
+## Monitor the provider, memory and transcript examples
+
+> Monitor gabriel/swift-component-catalog PR #1 on the updated head with the new provider connection example, local model memory checks and transcript verification. Check all jobs through completion, report the latest SHA and run link, and keep the original instructions in effect. Do not run local tests.
