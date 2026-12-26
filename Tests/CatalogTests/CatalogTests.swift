@@ -11,6 +11,30 @@ import XCTest
         XCTAssertTrue(Example.allCases.filter { $0.info.matches("Bonsplit Markdown") }.isEmpty)
     }
 
+    func testTabsStartWithDocumentsAndTwoPopulatedPanes() {
+        let tabs = SampleTabs()
+        XCTAssertEqual(tabs.strip.allTabIds.compactMap { tabs.strip.tab($0)?.title },
+                       ["Field notes", "Trail map", "Packing list"])
+        let panes = tabs.split.allPaneIds
+        XCTAssertEqual(panes.count, 2)
+        XCTAssertEqual(panes.compactMap { tabs.split.selectedTab(inPane: $0)?.title }, ["Saturday", "Sunday"])
+    }
+
+    func testLoadingProvidersKeepsSavedRowsWhileDiscoveryIsPending() {
+        let models = SampleModels()
+        let saved = models.connections
+        XCTAssertFalse(saved.isEmpty)
+        models.scenario = .loading
+        XCTAssertTrue(models.isLoading)
+        XCTAssertEqual(models.connections, saved)
+        XCTAssertTrue(models.catalog.isEmpty)
+        models.scenario = .empty
+        XCTAssertTrue(models.connections.isEmpty)
+        models.scenario = .populated
+        XCTAssertFalse(models.isLoading)
+        XCTAssertTrue(saved.allSatisfy { models.catalog[$0.id]?.isEmpty == false })
+    }
+
     func testChangingProjectsPreservesEachConversationAndDraft() {
         let workspace = SampleWorkspace()
         let original = workspace.project

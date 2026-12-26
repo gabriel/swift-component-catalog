@@ -40,13 +40,19 @@ final class SampleModels: ModelsCatalogStore, ModelsCatalogRuntime {
     }
     var failDownloads = false
     var error: String?
-    private(set) var catalog: [UUID: [DiscoveredAIModel]] = [:]
+    private var discovered: [UUID: [DiscoveredAIModel]] = [:]
+    var catalog: [UUID: [DiscoveredAIModel]] { isLoading ? [:] : discovered }
     private(set) var installedIDs = Set<String>()
     private(set) var sessions: [String: ModelsRuntimeSession] = [:]
     var service = ModelsRuntimeSession(status: .running)
     var isLoading: Bool { scenario == .loading }
     var hasCheckedInventory: Bool { !isLoading }
-    var connections: [ProviderConnection] { scenario == .populated ? saved : [] }
+    var connections: [ProviderConnection] {
+        switch scenario {
+        case .populated, .loading: saved
+        case .empty, .failure: []
+        }
+    }
     var installedLocalModelIDs: Set<String> { installedIDs }
     var discoveryErrors: [UUID: String] { [:] }
     var recentIDs: [String] { [] }
@@ -74,7 +80,7 @@ final class SampleModels: ModelsCatalogStore, ModelsCatalogRuntime {
 
     init() {
         huggingFaceImport.query = "sample/coast-gguf"
-        for connection in saved { catalog[connection.id] = fixtures(for: connection) }
+        for connection in saved { discovered[connection.id] = fixtures(for: connection) }
         if let first = nativeModelCatalog.first(where: { !$0.isArchived && $0.category == .llm }) {
             installedIDs.insert(first.id)
             start(first.id)
@@ -114,13 +120,13 @@ final class SampleModels: ModelsCatalogStore, ModelsCatalogRuntime {
     func save(_ connection: ProviderConnection, key: String) async throws {
         saved.removeAll { $0.id == connection.id }
         saved.append(connection)
-        catalog[connection.id] = fixtures(for: connection)
+        discovered[connection.id] = fixtures(for: connection)
         scenario = .populated
     }
 
     func remove(_ connection: ProviderConnection) async {
         saved.removeAll { $0.id == connection.id }
-        catalog[connection.id] = nil
+        discovered[connection.id] = nil
     }
 
     func discoverModels(_ connection: ProviderConnection, key: String) async throws -> [DiscoveredAIModel] {

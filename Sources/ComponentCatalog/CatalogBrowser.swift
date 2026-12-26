@@ -4,9 +4,14 @@ import SwiftUI
 struct CatalogBrowser: View {
     @Environment(Samples.self) private var samples
     @SceneStorage("catalog.selection") private var savedSelection = Example.conversation.rawValue
-    @State private var search = ""
-    @State private var showInspector = false
+    @State private var search: String
+    @State private var showInspector: Bool
     @State private var revision = 0
+
+    init(search: String = "", showInspector: Bool = false) {
+        _search = State(initialValue: search)
+        _showInspector = State(initialValue: showInspector)
+    }
 
     private var results: [Example] { search.isEmpty ? Example.allCases : Example.allCases.filter { $0.info.matches(search) } }
     private var selected: Example? {
@@ -43,7 +48,10 @@ struct CatalogBrowser: View {
                                                     ideal: 800)
                     .toolbar {
                         ToolbarItem(placement: .principal) {
-                            Text(selected.info.title).font(.headline).accessibilityAddTraits(.isHeader)
+                            Text(selected.info.title)
+                                .font(.headline)
+                                .padding(.horizontal, 8)
+                                .accessibilityAddTraits(.isHeader)
                         }
                         ToolbarItemGroup(placement: .primaryAction) {
                             Picker("Appearance", selection: $samples.appearance) {

@@ -11,7 +11,7 @@ import XCTest
     func testAllExamplesRenderInBothAppearances() async throws {
         let samples = Samples()
         for scheme in [ColorScheme.light, .dark] {
-            for example in Example.allCases.filter({ $0 != .conversation }) + [.conversation] {
+            for example in Example.allCases {
                 try await render(ExampleView(example: example, samples: samples),
                                  name: example.rawValue, title: example.info.title, scheme: scheme)
             }
@@ -26,6 +26,14 @@ import XCTest
                              name: "settings", title: "Settings", scheme: scheme, width: 560, height: 360)
             try await render(CatalogBrowser().environment(samples).fritzWindowBackground(resizable: true),
                              name: "browser", title: nil, scheme: scheme, width: 1120, height: 780)
+            try await render(CatalogBrowser(search: "Bonsplit", showInspector: true)
+                .environment(samples).fritzWindowBackground(resizable: true),
+                name: "inspector", title: nil, scheme: scheme, width: 1240, height: 780)
+            try await render(CatalogBrowser(search: "No matching component")
+                .environment(samples).fritzWindowBackground(resizable: true),
+                name: "search-empty", title: nil, scheme: scheme, width: 940, height: 640)
+            try await render(ChatSurface(chat: SampleChat(populated: false)),
+                             name: "conversation-empty", title: "New Chat", scheme: scheme)
             let workspace = SampleWorkspace()
             for inline in [false, true] {
                 workspace.showsThreads = inline

@@ -25,3 +25,7 @@
 ## Monitor the provider, memory and transcript examples
 
 > Monitor gabriel/swift-component-catalog PR #1 on the updated head with the new provider connection example, local model memory checks and transcript verification. Check all jobs through completion, report the latest SHA and run link, and keep the original instructions in effect. Do not run local tests.
+
+## Visual review and expanded previews
+
+> Monitor the new head of gabriel/swift-component-catalog PR #1 after the visual review of split panes, loading rows and the inspector. Check all jobs through completion, report the latest SHA and run link, and keep the original instructions in effect. Do not run local tests.

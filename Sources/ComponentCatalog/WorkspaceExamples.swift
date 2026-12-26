@@ -276,9 +276,24 @@ struct ProjectSetupExample: View {
     }
 }
 
+@MainActor final class SampleTabs {
+    let strip = BonsplitController(configuration: .singlePane)
+    let split = BonsplitController()
+
+    init() {
+        // Each controller starts with a selected Welcome tab.
+        if let first = strip.allTabIds.first { strip.updateTab(first, title: "Field notes", icon: "doc.text") }
+        strip.createTab(title: "Trail map", icon: "map")
+        strip.createTab(title: "Packing list", icon: "checklist")
+        if let first = split.allTabIds.first { split.updateTab(first, title: "Saturday", icon: "sunrise") }
+        split.splitPane(orientation: .horizontal, withTab: .init(title: "Sunday", icon: "sun.max"))
+    }
+}
+
 struct TabsExample: View {
-    @State private var strip = BonsplitController(configuration: .singlePane)
-    @State private var split = BonsplitController()
+    @State private var tabs = SampleTabs()
+    private var strip: BonsplitController { tabs.strip }
+    private var split: BonsplitController { tabs.split }
     @State private var serial = 1
 
     var body: some View {
@@ -302,15 +317,6 @@ struct TabsExample: View {
             .overlay { RoundedRectangle(cornerRadius: 8).stroke(.separator) }
         }
         .padding(24)
-        .onAppear {
-            guard strip.allTabIds.isEmpty, split.allTabIds.isEmpty else { return }
-            for label in ["Field notes", "Trail map", "Packing list"] {
-                _ = strip.createTab(title: label)
-            }
-            _ = split.createTab(title: "Saturday", icon: "sunrise")
-            _ = split.createTab(title: "Sunday", icon: "sun.max")
-            divide(.horizontal)
-        }
     }
 
     private func add(to controller: BonsplitController, pane: PaneID? = nil) {
