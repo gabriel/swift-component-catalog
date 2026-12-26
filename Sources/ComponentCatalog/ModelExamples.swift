@@ -4,6 +4,56 @@ import FritzModelCore
 import FritzUI
 import SwiftUI
 
+struct ProviderConnectionExample: View {
+    @State private var endpoint = "https://models.example.invalid/v1"
+    @State private var sampleKey = "example"
+    @State private var revealed = false
+    @State private var refreshing = false
+    @State private var simulateFailure = false
+    @State private var count = 2
+    @State private var error: String?
+
+    private var presentation: ProviderConnectionPresentation {
+        .init(baseURLTitle: "Base URL", baseURLPrompt: "Sample endpoint",
+              baseURLHelp: "Offline example. No requests are sent.",
+              apiKeyTitle: "Sample API key", apiKeyHelp: "Use sample values only.",
+              hasStoredAPIKey: false, isAPIKeyVisible: revealed,
+              apiKeyVisibilityButtonTitle: revealed ? "Hide sample key" : "Show sample key",
+              canToggleAPIKeyVisibility: true, modelCount: count, isDiscovering: refreshing)
+    }
+
+    var body: some View {
+        GroupedForm {
+            Section {
+                FormToggle("Simulate discovery failure", isOn: $simulateFailure)
+                    .disabled(refreshing)
+            } header: {
+                Text("Offline provider")
+            } footer: {
+                Text("Use sample values only. This example keeps edits in memory.")
+            }
+            ProviderConnectionSection(baseURL: $endpoint, apiKey: $sampleKey, presentation: presentation,
+                                      toggleAPIKeyVisibility: { revealed.toggle() },
+                                      refresh: { error = nil; refreshing = true }) {
+                if let error {
+                    ConnectionFeedback(appName: "Component Catalog", issue: .failure(error))
+                }
+            }
+        }
+        .task(id: refreshing) {
+            guard refreshing else { return }
+            do { try await Task.sleep(for: .milliseconds(850)) } catch { return }
+            if simulateFailure {
+                error = "Couldn’t reach the sample provider."
+            } else if endpoint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || sampleKey.isEmpty {
+                error = "Enter a sample URL and key."
+            }
+            count = error == nil ? SamplePicker.models.count : 0
+            refreshing = false
+        }
+    }
+}
+
 struct ProvidersExample: View {
     @Bindable var models: SampleModels
 

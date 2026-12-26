@@ -43,7 +43,7 @@ enum Example: String, Identifiable, CaseIterable {
     case conversation, composer, messages, activity, markdown
     case projects, projectSetup, tabs
     case buttons, dialogs, search, lists
-    case modelPicker, providerPicker, providers, catalogs, downloads, storage, sessions, ollama
+    case modelPicker, providerPicker, providerConnection, providers, catalogs, downloads, storage, sessions, ollama
     case connections, service, mcp, remote, whatsApp, updates
 
     var id: Self { self }
@@ -85,7 +85,7 @@ enum Example: String, Identifiable, CaseIterable {
             ])
         case .projectSetup:
             .init(.workspace, "Project Setup", "folder.badge.plus", [
-                .chat: ["ChatProjectSetup", "ChatProjectDetails", "ChatProjectSettings"],
+                .chat: ["ChatProjectSetup", "ChatProjectDetails"],
             ])
         case .tabs:
             .init(.workspace, "Tabs & Split Panes", "rectangle.split.2x1", [
@@ -107,7 +107,7 @@ enum Example: String, Identifiable, CaseIterable {
             ])
         case .lists:
             .init(.controls, "Lists & Tables", "tablecells", [
-                .chat: ["FritzListSurface", "fritzListSurface"], .ui: ["ModelManagementHeader"],
+                .chat: ["fritzListSurface"], .ui: ["ModelManagementHeader"],
             ])
         case .modelPicker:
             .init(.models, "Model Picker", "checklist", [
@@ -119,22 +119,27 @@ enum Example: String, Identifiable, CaseIterable {
             .init(.models, "Provider Picker", "list.bullet.rectangle", [
                 .ui: ["ProviderPicker", "ProviderPickerContent", "ProviderPickerItem", "PickerCategory"],
             ])
+        case .providerConnection:
+            .init(.models, "Connection Fields", "key", [
+                .ui: ["ProviderConnectionSection", "ProviderConnectionPresentation", "ConnectionFeedback"],
+            ])
         case .providers:
             .init(.models, "Provider Setup", "point.3.connected.trianglepath.dotted", [
                 .ui: ["ModelsConfigurationScreen", "ModelsConfigurationView", "ModelsView", "ModelManagementHeader",
-                      "ModelProvidersTable", "ModelsProviderEditor", "ModelProviderEditor", "ProviderConnectionSection"],
+                      "ModelProvidersTable", "ModelsProviderEditor", "ModelProviderEditor"],
                 .modelCore: ["AIProviderPreset", "ProviderConnection"],
             ])
         case .catalogs:
             .init(.models, "Model Catalogs", "square.grid.2x2", [
                 .chat: ["LocalModelsWindow", "LocalModelsCatalog", "LocalModelRow"],
+                .chatCore: ["LocalModelHardware", "LocalModelMetadata", "LocalModelMemory"],
                 .ui: ["ModelsCatalogView", "ModelsCatalogStore", "ModelsCatalogRuntime"],
                 .modelCore: ["NativeModelDescriptor", "RemoteModelIndex"],
             ])
         case .downloads:
             .init(.models, "Setup & Downloads", "arrow.down.circle", [
-                .chat: ["LocalModelSetupDialog", "LocalModelInstallState", "ModelDownloadProgress"],
-                .ui: ["ModelsDownloadSheet", "LocalModelInstallSection"],
+                .chat: ["LocalModelSetupDialog", "LocalModelInstallState"],
+                .ui: ["ModelsDownloadSheet", "LocalModelInstallSection", "LocalModelInstallItem", "ModelDownloads"],
             ])
         case .storage:
             .init(.models, "Import & Storage", "externaldrive", [

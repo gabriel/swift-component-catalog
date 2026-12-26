@@ -17,6 +17,7 @@ mise dev-open
 - Browse Chat, Workspace, Controls, Models and Settings. Search by title, Swift type, or module. Select **Component Inspector** (⌥⌘I) to see the types and copy an import.
 - Try light, dark, and system appearance. Use **Reset Example** (⌘R) to restore sample data. Projects and models share state with their sample windows.
 - In **Projects & History**, choose **Projects** or **Chat Threads**, then **Open Workspace**. Create projects, send messages, switch conversations, and archive history. Both sidebar styles share the same data. Use ⌘0 to return to the catalog.
+- Try an offline provider in **Connection Fields**. Reveal the sample key and refresh the models, including a simulated discovery failure.
 - Open **Model Catalogs** for the full Local Models and Remote Models windows. **Setup & Downloads** includes simulated progress, cancellation, and failure. **Settings** (⌘,) presents the storage and update controls.
 
 The examples use synthetic conversations, an in-memory model store and simulated integration and update services. They do not open provider connections, download weights, save API keys, move model files, or start a model process. Use sample values. Native preferences such as table layout can persist in the catalog’s own defaults. Explicit links, file panels, and copy actions use macOS as usual.

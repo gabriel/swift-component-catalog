@@ -130,6 +130,7 @@ struct ExampleView: View {
         case .lists: ListsExample()
         case .modelPicker: ModelPickerExample()
         case .providerPicker: ProviderPickerExample()
+        case .providerConnection: ProviderConnectionExample()
         case .providers: ProvidersExample(models: samples.models)
         case .catalogs: CatalogsExample(models: samples.models)
         case .downloads: DownloadsExample(models: samples.models)
