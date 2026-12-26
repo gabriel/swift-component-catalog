@@ -17,3 +17,7 @@
 ## Native window verification
 
 > Monitor the latest head of gabriel/swift-component-catalog PR #1 through completion as previously instructed. The app test now hosts its own native windows. Report checks, latest SHA, run URL and any blockers. Do not edit another checkout or run local tests.
+
+## Shared transcript verification
+
+> Monitor the latest head of gabriel/swift-component-catalog PR #1 after the shared chat scrolling fix, through completion as previously instructed. Report checks, SHA and run URL. Do not run local tests or edit another checkout.

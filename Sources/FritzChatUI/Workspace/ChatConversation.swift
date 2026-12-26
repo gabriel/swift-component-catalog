@@ -6,15 +6,25 @@ public final class ChatTranscript {
     public var position: ScrollPosition
     public var scroll = ChatScrollState()
     public fileprivate(set) var viewportHeight: CGFloat = 0
-    fileprivate var isScrolling = false
+    @ObservationIgnored fileprivate var isScrolling = false
 
     public init<ID: Hashable & Sendable>(idType: ID.Type) {
         position = ScrollPosition(idType: idType, edge: .bottom)
     }
 
     public func followLatest() {
-        guard scroll.followsLatest, !isScrolling else { return }
+        guard scroll.followsLatest, !isScrolling, position.edge != .bottom else { return }
         position.scrollTo(edge: .bottom)
+    }
+
+    func updateGeometry(_ geometry: ChatScrollState.Geometry, hasNewer: Bool) {
+        if viewportHeight != geometry.viewportHeight { viewportHeight = geometry.viewportHeight }
+        guard !hasNewer else { return }
+        // Mutating an observed struct invalidates the scroll view even when
+        // the flag stays the same. Only publish a change in reading mode.
+        var next = scroll
+        next.update(to: geometry, isUserScrolling: isScrolling)
+        if next.followsLatest != scroll.followsLatest { scroll = next }
     }
 }
 
@@ -91,8 +101,7 @@ public struct ChatConversation<Rows: View, Composer: View>: View {
             .init(contentHeight: geometry.contentSize.height, viewportHeight: geometry.containerSize.height,
                   visibleBottom: geometry.visibleRect.maxY)
         } action: { old, new in
-            transcript.viewportHeight = new.viewportHeight
-            if !hasNewer { transcript.scroll.update(to: new, isUserScrolling: transcript.isScrolling) }
+            transcript.updateGeometry(new, hasNewer: hasNewer)
             if transcript.isScrolling && new.visibleBottom < new.viewportHeight + 96 { loadOlder?() }
             if old.contentHeight != new.contentHeight || old.viewportHeight != new.viewportHeight { followLatest() }
         }

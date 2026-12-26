@@ -11,7 +11,7 @@ import XCTest
     func testAllExamplesRenderInBothAppearances() async throws {
         let samples = Samples()
         for scheme in [ColorScheme.light, .dark] {
-            for example in Example.allCases {
+            for example in Example.allCases.filter({ $0 != .conversation }) + [.conversation] {
                 try await render(ExampleView(example: example, samples: samples),
                                  name: example.rawValue, title: example.info.title, scheme: scheme)
             }
