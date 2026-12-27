@@ -40,7 +40,7 @@ struct LocalModelSetupSheet<Feedback: View>: View {
                             ProgressView().controlSize(.small).accessibilityHidden(true)
                         }
                         Text(decisionSession.status.title)
-                            .foregroundStyle(decisionSession.status == .running ? .green : .secondary)
+                            .foregroundStyle(decisionSession.status == .running ? FritzStatusColor.success : .secondary)
                     }
                 }
                 if let pid = decisionSession.processID {
@@ -52,7 +52,7 @@ struct LocalModelSetupSheet<Feedback: View>: View {
             }
         } feedback: {
             if let error = decisionSession?.error {
-                Text(error).foregroundStyle(.red)
+                Text(error).foregroundStyle(FritzStatusColor.failure)
                     .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             }
             feedback

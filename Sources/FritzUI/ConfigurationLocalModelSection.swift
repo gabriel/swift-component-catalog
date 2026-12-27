@@ -65,7 +65,7 @@ struct ConfigurationLocalModelSection: View {
                 .width(min: 160, ideal: 180)
                 TableColumn("Hardware Requirements") { model in
                     Text("\(model.memoryGB) GB RAM recommended")
-                        .foregroundStyle(hardware.memoryGB < model.memoryGB ? .orange : .secondary)
+                        .foregroundStyle(hardware.memoryGB < model.memoryGB ? FritzStatusColor.warning : .secondary)
                 }
                 .width(min: 195, ideal: 220)
             }
@@ -105,7 +105,7 @@ struct ConfigurationLocalModelSection: View {
                     case let .downloading(downloaded, total, bytesPerSecond):
                         ModelDownloadProgress(downloaded: downloaded, total: total, bytesPerSecond: bytesPerSecond)
                     case let .failed(message):
-                        Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+                        Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(FritzStatusColor.failure)
                             .textSelection(.enabled)
                     }
                 }

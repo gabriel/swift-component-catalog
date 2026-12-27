@@ -207,10 +207,11 @@ struct ProjectsExample: View {
                     editing = workspace.projects.first { $0.id == id }
                 }
                 .frame(width: ChatLayout.idealSidebarWidth)
+                .examplePanel()
                 Divider()
                 VStack(alignment: .leading, spacing: 14) {
                     Text(workspace.project.name).font(.headline)
-                    LabeledContent("Current chat", value: workspace.chat.title)
+                    ExampleValue("Current chat", value: workspace.chat.title)
                     HStack {
                         FritzButton("New Chat", action: workspace.newChat)
                         FritzButton("Previous Chats") { showsHistory = true }
@@ -300,12 +301,14 @@ struct TabsExample: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Tab bar").font(.headline)
             BonsplitTabBar(controller: strip, createTab: { add(to: strip) })
+                .clipShape(.rect(cornerRadius: 8))
             HStack {
                 Text("Split panes").font(.headline)
                 Spacer()
                 FritzButton("Split Right") { divide(.horizontal) }
                 FritzButton("Split Below") { divide(.vertical) }
                 BonsplitNewTabButton("New Tab") { add(to: split) }
+                    .clipShape(.rect(cornerRadius: 8))
             }
             BonsplitView(controller: split) { tab, _ in
                 Label(tab.title, systemImage: tab.icon ?? "doc.text")

@@ -24,16 +24,17 @@ public struct ChatToolDetails<Code: View>: View {
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text(title).font(.headline)
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 0)
+                    Text(status).font(.caption).foregroundStyle(.secondary).fixedSize()
+                }
                 if let detail = detail {
                     Text(detail).foregroundStyle(.secondary).chatTextSelection()
                 }
-                Text(status).font(.caption)
-                Text("Arguments").font(.subheadline.weight(.semibold))
-                code(arguments)
+                section("Arguments", arguments)
                 if let result = result {
-                    Text("Result").font(.subheadline.weight(.semibold))
-                    code(result)
+                    section("Result", result)
                 }
                 if outputTruncated {
                     Label("Some output was omitted or truncated.", systemImage: "scissors")
@@ -48,4 +49,13 @@ public struct ChatToolDetails<Code: View>: View {
         .frame(maxHeight: 560)
     }
 
+    private func section(_ heading: LocalizedStringKey, _ source: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(heading).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+            code(source)
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.primary.opacity(0.05), in: .rect(cornerRadius: 8))
+        }
+    }
 }

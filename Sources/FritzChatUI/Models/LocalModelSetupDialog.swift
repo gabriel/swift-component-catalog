@@ -80,7 +80,7 @@ public struct LocalModelSetupDialog<Destination: View, StorageAction: View, Stat
                         fromByteCount: Int64(clamping: model.size), countStyle: .file
                     )].compactMap { $0 }.joined(separator: " · "))
                     Text("\(model.memoryGB) GB recommended · \(memoryGB) GB on this Mac")
-                        .foregroundStyle(memoryGB < model.memoryGB ? .orange : .secondary)
+                        .foregroundStyle(memoryGB < model.memoryGB ? FritzStatusColor.warning : .secondary)
                     if let checks = model.localEvaluation?.chatChecksPassed {
                         Text("\(checks) of 3 chat checks passed in one Fritz run")
                             .help("Fritz checked detail retention, a follow-up revision and time arithmetic. File tasks are excluded.")
@@ -180,7 +180,7 @@ public struct LocalModelSetupDialog<Destination: View, StorageAction: View, Stat
                     GridRow {
                         Text("Memory").foregroundStyle(.secondary)
                         Text("\(model.memoryGB) GB recommended")
-                            .foregroundStyle(memoryGB < model.memoryGB ? .orange : .secondary)
+                            .foregroundStyle(memoryGB < model.memoryGB ? FritzStatusColor.warning : .secondary)
                     }
                     if let verifications = model.hardwareVerifications, !verifications.isEmpty {
                         GridRow(alignment: .top) {
@@ -253,7 +253,7 @@ public struct LocalModelSetupDialog<Destination: View, StorageAction: View, Stat
         case let .downloading(downloaded, total, bytesPerSecond):
             ModelDownloadProgress(downloaded: downloaded, total: total, bytesPerSecond: bytesPerSecond, showsTitle: !inline)
         case .failed(let message):
-            Text(message).foregroundStyle(.red)
+            Text(message).foregroundStyle(FritzStatusColor.failure)
                 .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
         }
     }

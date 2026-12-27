@@ -96,7 +96,7 @@ enum Example: String, Identifiable, CaseIterable {
         case .buttons:
             .init(.controls, "Buttons & Menus", "button.horizontal", [
                 .chat: ["FritzButton", "FritzButtonStyle", "FritzIconButton", "FritzIconMenu", "FritzFormActions",
-                        "FritzGlassControlGroup", "FritzPanelIconControl", "fritzButtonSize"],
+                        "FritzGlassControlGroup", "FritzPanelIconControl", "FritzStatusColor", "fritzButtonSize"],
             ])
         case .dialogs:
             .init(.controls, "Dialogs", "macwindow", [

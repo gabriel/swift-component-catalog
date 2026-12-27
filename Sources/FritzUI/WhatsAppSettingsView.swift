@@ -71,7 +71,7 @@ public struct WhatsAppSettingsView: View {
                 connection.title,
                 systemImage: connection.isConnected ? "checkmark.circle.fill" : "phone.bubble"
               )
-              .foregroundStyle(connection.isConnected ? Color.green : Color.secondary)
+              .foregroundStyle(connection.isConnected ? FritzStatusColor.success : Color.secondary)
             }
             SettingsInfo(
               "This connection uses an unofficial WhatsApp client. WhatsApp may interrupt the connection or restrict your account."
@@ -224,12 +224,14 @@ public struct WhatsAppSettingsView: View {
             get: { access?.read == true },
             set: { saveAccess(group.id, read: $0, write: access?.write == true) }
           ))
+          .fixedSize()
           .accessibilityLabel("Read in \(label)")
           .disabled(!canGrant && access?.read != true)
           Toggle("Write", isOn: Binding(
             get: { access?.write == true },
             set: { saveAccess(group.id, read: access?.read == true, write: $0) }
           ))
+          .fixedSize()
           .accessibilityLabel("Write in \(label)")
           .disabled(!canGrant && access?.write != true)
         }

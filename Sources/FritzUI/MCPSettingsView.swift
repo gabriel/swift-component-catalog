@@ -37,7 +37,7 @@ public struct MCPSettingsView: View {
             systemImage: mcpIsAvailable
               ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
           )
-          .foregroundStyle(mcpIsAvailable ? .green : .red)
+          .foregroundStyle(mcpIsAvailable ? FritzStatusColor.success : FritzStatusColor.failure)
         }
 
         LabeledContent("Lifecycle", value: "Launched by each MCP client")
@@ -47,7 +47,7 @@ public struct MCPSettingsView: View {
             systemImage: agentConnected
               ? "checkmark.circle.fill" : "clock.fill"
           )
-          .foregroundStyle(agentConnected ? .green : .secondary)
+          .foregroundStyle(agentConnected ? FritzStatusColor.success : .secondary)
         }
       } header: {
         IntegrationSettingsPageTitle("MCP") {
@@ -83,7 +83,7 @@ public struct MCPSettingsView: View {
       } footer: {
         if let feedback {
           Text(feedback)
-            .foregroundStyle(feedbackIsError ? Color.red : Color.secondary)
+            .foregroundStyle(feedbackIsError ? FritzStatusColor.failure : Color.secondary)
             .textSelection(.enabled)
         }
       }

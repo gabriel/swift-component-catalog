@@ -81,13 +81,13 @@ struct CatalogsExample: View {
     var body: some View {
         ExampleColumn {
             Label("Local Models", systemImage: "cpu").font(.title2)
-            LabeledContent("Catalog entries", value: "\(models.nativeModelCatalog.count)")
-            LabeledContent("Installed", value: "\(models.installedIDs.count)")
+            ExampleValue("Catalog entries", value: "\(models.nativeModelCatalog.count)")
+            ExampleValue("Installed", value: "\(models.installedIDs.count)")
             FritzButton("Open Local Models") { openWindow(id: "local-models") }
             Divider()
             Label("Remote Models", systemImage: "cloud").font(.title2)
             ForEach(models.connections) { connection in
-                LabeledContent(connection.provider.name, value: connection.name)
+                ExampleValue(connection.provider.name, value: connection.name)
             }
             FritzButton("Open Remote Models") { openWindow(id: "remote-models") }
             Divider()
@@ -131,7 +131,7 @@ struct DownloadsExample: View {
                 LocalModelInstallSection(modelID: $modelID, models: choices.map { model in
                     .init(id: model.id, name: model.name, downloadSummary: model.downloadSummary, memoryGB: model.memoryGB)
                 }, state: stage.state, memoryGB: models.hardware.memoryGB, appleSilicon: true) { error in
-                    Text(error).foregroundStyle(.red)
+                    Text(error).foregroundStyle(FritzStatusColor.failure)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -177,8 +177,8 @@ struct StorageExample: View {
             Text("Model storage").font(.headline)
             ModelStorageDestination(storage: models.modelStorage)
             if let info = models.modelStorage.info {
-                LabeledContent("Sample models", value: "\(info.modelCount)")
-                LabeledContent("Storage used", value: ByteCountFormatter.string(fromByteCount: Int64(clamping: info.bytes),
+                ExampleValue("Sample models", value: "\(info.modelCount)")
+                ExampleValue("Storage used", value: ByteCountFormatter.string(fromByteCount: Int64(clamping: info.bytes),
                                                                                 countStyle: .file))
             }
             Divider()
@@ -279,7 +279,8 @@ struct OllamaExample: View {
                 }
             ) {
                 Text("Offline demo · No model files are downloaded.")
-            } errorContent: { Text($0).foregroundStyle(.red) }
+            } errorContent: { Text($0).foregroundStyle(FritzStatusColor.failure) }
+                .examplePanel()
         }
         .task(id: request) {
             guard let id = request else { return }

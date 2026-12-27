@@ -40,7 +40,7 @@ struct LocalModelLine: View {
                     Spacer(minLength: 0)
                     // The full capability list is in the expanded row.
                     if row.capabilities.contains("Verified tools") {
-                        Image(systemName: "checkmark.seal.fill").foregroundStyle(.green)
+                        Image(systemName: "checkmark.seal.fill").foregroundStyle(FritzStatusColor.success)
                             .accessibilityLabel("Verified tools").help("Verified tools")
                     }
                 }
@@ -137,11 +137,11 @@ struct LocalModelLine: View {
             }
         } else if case .failed(let message) = row.download {
             Label("Failed", systemImage: "exclamationmark.triangle")
-                .foregroundStyle(.red).help(message)
+                .foregroundStyle(FritzStatusColor.failure).help(message)
         } else if let download = row.reference?.download {
             Text(download.title).monospacedDigit().help(download.details)
         } else if let activity = row.activity {
-            Text(activity).foregroundStyle(row.isRunning ? .green : .secondary).help(activity)
+            Text(activity).foregroundStyle(row.isRunning ? FritzStatusColor.success : .secondary).help(activity)
         } else if let model = row.descriptor {
             let size = ByteCountFormatter.string(fromByteCount: Int64(clamping: model.size), countStyle: .file)
             let details = "\(row.status) · \(size)"
@@ -158,15 +158,15 @@ struct LocalModelLine: View {
             let budget = "About \(amount) available for model buffers after accounting for other apps and memory reserves."
             switch hardware.fit(for: model, quantized: row.quantized) {
             case .needsMetal:
-                Text("Needs Metal").foregroundStyle(.orange)
+                Text("Needs Metal").foregroundStyle(FritzStatusColor.warning)
             case .belowRecommendation:
-                Text("\(model.memoryGB) GB rec.").foregroundStyle(.orange)
+                Text("\(model.memoryGB) GB rec.").foregroundStyle(FritzStatusColor.warning)
                     .help("\(model.memoryGB) GB recommended. This Mac has \(hardware.memoryGB) GB.")
             case .insufficientMemory:
-                Text("Low memory").foregroundStyle(.orange)
+                Text("Low memory").foregroundStyle(FritzStatusColor.warning)
                     .help("The weights alone could use the entire memory budget. \(budget)")
             case .reducedContext:
-                Text("Less context").foregroundStyle(.orange)
+                Text("Less context").foregroundStyle(FritzStatusColor.warning)
                     .help("The reference window would use up the memory budget. Chat can try a shorter window. \(budget)")
             case .likely:
                 if let run = hardware.matchingRun(for: model),

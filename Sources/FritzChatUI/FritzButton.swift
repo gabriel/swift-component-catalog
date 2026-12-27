@@ -2,8 +2,9 @@ import SwiftUI
 
 /// A standalone action. Emphasis is independent of keyboard shortcuts and button roles.
 public struct FritzButton<Label: View>: View {
-    private let button: Button<Label>
+    private let button: Button<FritzActionLabel<Label>>
     private let isPrimary: Bool
+    private let isDestructive: Bool
 
     public init(_ title: LocalizedStringKey, isPrimary: Bool = false, role: ButtonRole? = nil,
                 action: @escaping () -> Void) where Label == Text {
@@ -13,11 +14,14 @@ public struct FritzButton<Label: View>: View {
     public init(isPrimary: Bool = false, role: ButtonRole? = nil,
                 action: @escaping () -> Void, @ViewBuilder label: () -> Label) {
         self.isPrimary = isPrimary
-        button = Button(role: role, action: action, label: label)
+        isDestructive = role == .destructive
+        button = Button(role: role, action: action) {
+            FritzActionLabel(isDestructive: role == .destructive && !isPrimary, content: label())
+        }
     }
 
     public var body: some View {
-        button.modifier(FritzActionStyle(isPrimary: isPrimary, shape: .capsule))
+        button.modifier(FritzActionStyle(isPrimary: isPrimary, shape: .capsule, isDestructive: isDestructive))
     }
 }
 
@@ -43,7 +47,8 @@ public struct FritzIconButton<Icon: View>: View {
     private let title: LocalizedStringKey
     private let help: LocalizedStringKey
     private let isPrimary: Bool
-    private let button: Button<Icon>
+    private let isDestructive: Bool
+    private let button: Button<FritzActionLabel<Icon>>
 
     public init(_ title: LocalizedStringKey, systemImage: String, isPrimary: Bool = false,
                 role: ButtonRole? = nil, action: @escaping () -> Void) where Icon == Image {
@@ -57,12 +62,15 @@ public struct FritzIconButton<Icon: View>: View {
         self.title = title
         self.help = help ?? title
         self.isPrimary = isPrimary
-        button = Button(role: role, action: action, label: icon)
+        isDestructive = role == .destructive
+        button = Button(role: role, action: action) {
+            FritzActionLabel(isDestructive: role == .destructive && !isPrimary, content: icon())
+        }
     }
 
     public var body: some View {
         button
-            .modifier(FritzActionStyle(isPrimary: isPrimary, shape: .circle))
+            .modifier(FritzActionStyle(isPrimary: isPrimary, shape: .circle, isDestructive: isDestructive))
             .accessibilityLabel(title)
             .help(help)
     }
@@ -102,17 +110,43 @@ extension EnvironmentValues {
     @Entry var fritzAllowsGlass = true
 }
 
+/// Bordered and glass buttons ignore the destructive role on macOS. Color the label
+/// so these actions stand apart, and let the button dim it when disabled.
+private struct FritzActionLabel<Content: View>: View {
+    @Environment(\.isEnabled) private var isEnabled
+    let isDestructive: Bool
+    let content: Content
+
+    var body: some View {
+        if isDestructive && isEnabled {
+            content.foregroundStyle(FritzStatusColor.failure)
+        } else {
+            content
+        }
+    }
+}
+
 package struct FritzActionStyle: ViewModifier {
     @Environment(\.fritzAllowsGlass) private var allowsGlass
     let isPrimary: Bool
     let shape: ButtonBorderShape
+    let isDestructive: Bool
 
-    package init(isPrimary: Bool, shape: ButtonBorderShape) {
+    package init(isPrimary: Bool, shape: ButtonBorderShape, isDestructive: Bool = false) {
         self.isPrimary = isPrimary
         self.shape = shape
+        self.isDestructive = isDestructive
     }
 
     @ViewBuilder package func body(content: Content) -> some View {
+        if isPrimary && isDestructive {
+            styled(content).tint(.red)
+        } else {
+            styled(content)
+        }
+    }
+
+    @ViewBuilder private func styled(_ content: Content) -> some View {
         if #available(macOS 26.0, *), allowsGlass {
             if isPrimary {
                 content.buttonStyle(.glassProminent).buttonBorderShape(shape)

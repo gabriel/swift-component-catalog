@@ -110,7 +110,7 @@ public struct ModelStatusButton: View {
                 if let model = chatModel ?? models.first {
                     Image(systemName: active ? "circle.fill" : "clock.fill")
                         .font(.caption)
-                        .foregroundStyle(active ? Color.green : Color.orange)
+                        .foregroundStyle(active ? FritzStatusColor.success : FritzStatusColor.warning)
                     Text(model.toolbarName)
                         .lineLimit(1)
                         .frame(maxWidth: 110)

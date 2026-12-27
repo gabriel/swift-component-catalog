@@ -35,6 +35,16 @@ import XCTest
                 name: "search-empty", title: nil, scheme: scheme, width: 940, height: 640)
             try await render(ChatSurface(chat: SampleChat(populated: false)),
                              name: "conversation-empty", title: "New Chat", scheme: scheme)
+            try await render(ModelPickerContent(models: SamplePicker.models, selectedModelID: "coast",
+                                                selectModel: { _ in }, initialSearchText: "No match"),
+                             name: "modelPicker-empty", title: "Model Picker", scheme: scheme, width: 440, height: 380)
+            let provider = ProviderPickerItem(id: "sample", value: 0, name: "Sample", categoryIDs: [])
+            try await render(ProviderPickerContent(selection: provider, initialSearchText: "No match",
+                                                   categories: [.all], providers: [provider], onSelect: { _ in }),
+                             name: "providerPicker-empty", title: "Provider Picker", scheme: scheme, width: 500, height: 420)
+            let history = SampleWorkspace().project.history
+            try await render(ChatHistoryPopover(canSwitch: true, load: { history }, select: { _ in }, update: { _, _ in }),
+                             name: "history", title: "Previous Chats", scheme: scheme, width: 360, height: 360)
             let workspace = SampleWorkspace()
             for inline in [false, true] {
                 workspace.showsThreads = inline

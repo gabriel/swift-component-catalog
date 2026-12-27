@@ -74,6 +74,7 @@ struct ModelPickerExample: View {
             ModelPickerField("Chat model", models: SamplePicker.models, selectedModelID: selected) { selected = $0 }
             Toggle("Accent selection", isOn: $useAccent)
             SampleModelPicker(selection: $selected, dismiss: {})
+                .examplePanel()
                 .frame(maxWidth: .infinity)
         }
         .fritzPickerStyle(.init(selectionFill: useAccent ? Color.accentColor.opacity(0.18) : Color.primary.opacity(0.11)))
@@ -98,6 +99,7 @@ struct ProviderPickerExample: View {
             ProviderPickerContent(selection: selection, categories: Self.categories, providers: Self.providers) {
                 selection = $0
             }
+            .examplePanel()
             .frame(maxWidth: .infinity)
         }
     }

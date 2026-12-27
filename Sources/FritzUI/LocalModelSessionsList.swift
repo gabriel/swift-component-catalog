@@ -68,7 +68,7 @@ public struct LocalModelSessionsList<ID: Hashable>: View {
 
         VStack(alignment: .leading, spacing: 3) {
           Label(session.status, systemImage: session.isRunning ? "circle.fill" : "circle")
-            .foregroundStyle(session.isRunning ? .green : .secondary)
+            .foregroundStyle(session.isRunning ? FritzStatusColor.success : .secondary)
           if let processID = session.processID {
             Text("PID \(processID)")
               .font(.caption)
@@ -77,7 +77,7 @@ public struct LocalModelSessionsList<ID: Hashable>: View {
           if let error = session.errorMessage {
             Text(error)
               .font(.caption)
-              .foregroundStyle(.red)
+              .foregroundStyle(FritzStatusColor.failure)
               .lineLimit(2)
               .help(error)
           }
@@ -96,10 +96,11 @@ public struct LocalModelSessionsList<ID: Hashable>: View {
             }
           }
         }
-        .frame(width: 125, alignment: .trailing)
-        .buttonStyle(FritzButtonStyle(.inline))
+        .frame(width: 140, alignment: .trailing)
+        .buttonStyle(FritzButtonStyle(.content, size: .small))
       }
       .padding(.vertical, 6)
+      .padding(.horizontal, 12)
     }
     .listStyle(.plain)
   }

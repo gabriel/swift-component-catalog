@@ -53,7 +53,7 @@ public struct ModelProvidersTable<ID: Hashable>: View {
                 Button {
                   edit(profile.id)
                 } label: {
-                  providerChip("Needs Setup", color: .orange)
+                  providerChip("Needs Setup", color: FritzStatusColor.warning)
                 }
                 .buttonStyle(FritzButtonStyle(.inline))
                 .help(warning)
@@ -61,7 +61,7 @@ public struct ModelProvidersTable<ID: Hashable>: View {
               } else if isLoading {
                 providerChip("Loading", color: .secondary)
               } else {
-                providerChip("Ready", color: .green)
+                providerChip("Ready", color: FritzStatusColor.success)
               }
               if profile.isLocal {
                 providerChip("Local")

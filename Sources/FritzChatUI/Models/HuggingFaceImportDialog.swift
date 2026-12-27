@@ -101,7 +101,7 @@ public struct HuggingFaceImportDialog<Destination: View>: View {
                     ProgressView("Looking up repository…").controlSize(.small)
                 }
                 if let error = importer.error {
-                    Text(error).foregroundStyle(.red).textSelection(.enabled)
+                    Text(error).foregroundStyle(FritzStatusColor.failure).textSelection(.enabled)
                 }
                 if let repository = importer.repository {
                     Picker("GGUF file", selection: $importer.selectedPath) {
@@ -120,7 +120,7 @@ public struct HuggingFaceImportDialog<Destination: View>: View {
                         ModelDownloadProgress(downloaded: downloaded, total: total,
                                               bytesPerSecond: bytesPerSecond, showsTitle: true)
                     case .failed(let message):
-                        Text(message).foregroundStyle(.red).textSelection(.enabled)
+                        Text(message).foregroundStyle(FritzStatusColor.failure).textSelection(.enabled)
                     default:
                         EmptyView()
                     }

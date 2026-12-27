@@ -93,32 +93,36 @@ public struct ModelsView<ProviderID: Hashable, SessionID: Hashable, TransferActi
         .padding(.vertical, 10)
       }
       if page == .providers {
-        ModelProvidersTable(providers: providers, selection: $selectedProviderIDs,
-                            isLoading: isLoadingProviders, edit: editProvider)
-          .fritzButtonSize(.regular)
-          .scrollContentBackground(.hidden)
-          .alternatingRowBackgrounds(.disabled)
-          .contextMenu(forSelectionType: ProviderID.self) { ids in
-            if ids.count == 1, let id = ids.first, providers.contains(where: { $0.id == id }) {
-              Button("Edit Models", systemImage: "pencil") { editProvider(id) }
-              Divider()
+        if providers.isEmpty && !isLoadingProviders {
+          providersUnavailable
+        } else {
+          ModelProvidersTable(providers: providers, selection: $selectedProviderIDs,
+                              isLoading: isLoadingProviders, edit: editProvider)
+            .fritzButtonSize(.regular)
+            .scrollContentBackground(.hidden)
+            .alternatingRowBackgrounds(.disabled)
+            .contextMenu(forSelectionType: ProviderID.self) { ids in
+              if ids.count == 1, let id = ids.first, providers.contains(where: { $0.id == id }) {
+                Button("Edit Models", systemImage: "pencil") { editProvider(id) }
+                Divider()
+              }
+              if ids.count == 1, let id = ids.first, providers.contains(where: { $0.id == id }) {
+                Button("Delete", role: .destructive) { deleteProvider(id) }
+              }
+              if !ids.isEmpty {
+                Button("Export",
+                       systemImage: "square.and.arrow.up") { exportProviders(ids) }
+              }
+            } primaryAction: { ids in
+              if ids.count == 1, let id = ids.first { editProvider(id) }
             }
-            if ids.count == 1, let id = ids.first, providers.contains(where: { $0.id == id }) {
-              Button("Delete", role: .destructive) { deleteProvider(id) }
+            .onDeleteCommand {
+              if selectedProviderIDs.count == 1, let id = selectedProviderIDs.first {
+                deleteProvider(id)
+              }
             }
-            if !ids.isEmpty {
-              Button("Export",
-                     systemImage: "square.and.arrow.up") { exportProviders(ids) }
-            }
-          } primaryAction: { ids in
-            if ids.count == 1, let id = ids.first { editProvider(id) }
-          }
-          .onDeleteCommand {
-            if selectedProviderIDs.count == 1, let id = selectedProviderIDs.first {
-              deleteProvider(id)
-            }
-          }
-        if let providerError { errorLabel(providerError) }
+          if let providerError { errorLabel(providerError) }
+        }
       } else if sessions.isEmpty && !isLoadingLocalModels {
         ContentUnavailableView {
           Label("No Local Models", systemImage: "cpu")
@@ -139,9 +143,24 @@ public struct ModelsView<ProviderID: Hashable, SessionID: Hashable, TransferActi
     .background(background)
   }
 
+  private var providersUnavailable: some View {
+    ContentUnavailableView {
+      Label(providerError == nil ? "No Providers" : "Couldn’t Load Providers",
+            systemImage: providerError == nil ? "cloud" : "exclamationmark.triangle")
+    } description: {
+      Text(providerError ?? "Add a provider to choose its models.")
+        .textSelection(.enabled)
+    } actions: {
+      if providerError == nil {
+        FritzButton("Add Provider", action: addProvider)
+      }
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+
   private func errorLabel(_ message: String) -> some View {
     Label(message, systemImage: "exclamationmark.triangle")
-      .foregroundStyle(.orange)
+      .foregroundStyle(FritzStatusColor.warning)
       .textSelection(.enabled)
       .padding(12)
   }

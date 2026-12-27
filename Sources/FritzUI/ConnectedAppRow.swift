@@ -28,7 +28,7 @@ public struct ConnectionFeedback: View {
             Text(details).lineLimit(1)
         }
         .font(.footnote)
-        .foregroundStyle(.red)
+        .foregroundStyle(FritzStatusColor.failure)
         .textSelection(.enabled)
         .accessibilityLabel(details)
         .help(details)

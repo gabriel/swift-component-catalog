@@ -1,3 +1,4 @@
+import FormsUI
 import FritzChatCore
 import SwiftUI
 
@@ -39,10 +40,9 @@ public struct ChatHistoryPopover<ID: Hashable & Sendable>: View {
             }
             .labelsHidden()
             .pickerStyle(.segmented)
-            TextField("Search titles", text: $query)
-                .textFieldStyle(.roundedBorder)
+            FormSearchField("Search titles", text: $query)
             if let error {
-                Text(error).foregroundStyle(.red)
+                Text(error).foregroundStyle(FritzStatusColor.failure)
                 Button("Retry") { Task { await refresh() } }
             }
             List(matches) { session in
