@@ -27,9 +27,12 @@ import XCTest
         @State private var session = UUID()
 
         var body: some View {
-            Text("Setup for \(id)")
-                .frame(height: catalog.detailHeight)
-                .onChange(of: catalog.detailHeight, initial: true) { catalog.lastSetup = session }
+            // These groups occupy two lines at minimum width and one at 1100 pt.
+            WrappingHStackLayout(spacing: 0) {
+                Text("Setup for \(id)").frame(width: 450, height: catalog.detailHeight / 2)
+                Text("Destination").frame(width: 450, height: catalog.detailHeight / 2)
+            }
+            .onChange(of: catalog.detailHeight, initial: true) { catalog.lastSetup = session }
         }
     }
 
@@ -204,6 +207,13 @@ import XCTest
             catalog.detailHeight = 92
             try await self.wait(in: outline) { catalog.lastSetup != nil && outline.rect(ofRow: 1).height < 160 }
             XCTAssertEqual(catalog.lastSetup, session)
+            XCTAssertEqual(catalog.selection, "1")
+
+            let window = try XCTUnwrap(outline.window)
+            window.setContentSize(.init(width: 1100, height: 400))
+            try await self.wait(in: outline) { outline.rect(ofRow: 1).height < catalog.detailHeight }
+            window.setContentSize(.init(width: 860, height: 400))
+            try await self.wait(in: outline) { outline.rect(ofRow: 1).height >= catalog.detailHeight }
             XCTAssertEqual(catalog.selection, "1")
 
             catalog.rows.removeFirst()
