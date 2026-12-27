@@ -326,33 +326,56 @@ extension LocalModelComparison.Score {
 
 struct LocalModelScoreDetails: View {
     let score: LocalModelComparison.Score
+    let compact: Bool
+    @State private var showingResults = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
                 Text(score.explanation).foregroundStyle(.secondary)
-                if let benchmark = score.benchmark {
-                    Link("Scoreboard", destination: URL(string: "https://kingy.ai/local-ai-scoreboard/")!)
-                        .help("Kingy AI · Nine tasks run three times each · \(benchmark.source.edition)")
-                }
-            }
-            if let source = score.benchmark?.source {
-                Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 3) {
-                    ForEach(source.measurements.indices, id: \.self) { index in
-                        let run = source.measurements[index]
-                        GridRow {
-                            Text("\(run.score.formatted())/100")
-                            Text("\(run.tokensPerSecond.formatted()) tokens/s")
-                            Text(run.hardware)
-                            Text(run.file).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
-                        }
-                        .accessibilityElement(children: .combine)
-                        .help("\(run.file) · llama.cpp · \(run.tested)")
+                if let source = score.benchmark?.source {
+                    if compact {
+                        Spacer(minLength: 0)
+                        Button("Benchmarks") { showingResults = true }
+                            .buttonStyle(.link).fixedSize()
+                            .accessibilityLabel("Show benchmark results")
+                            .popover(isPresented: $showingResults) {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    scoreboard(source)
+                                    measurements(source)
+                                }
+                                .fixedSize()
+                                .padding()
+                            }
+                    } else {
+                        scoreboard(source)
                     }
                 }
-                .font(.caption).monospacedDigit()
             }
+            if !compact, let source = score.benchmark?.source { measurements(source) }
         }
         .font(.callout)
+    }
+
+    private func scoreboard(_ source: LocalModelSpecs.KingyBenchmark) -> some View {
+        Link("Kingy AI Scoreboard", destination: URL(string: "https://kingy.ai/local-ai-scoreboard/")!)
+            .help("Nine tasks run three times each · \(source.edition)")
+    }
+
+    private func measurements(_ source: LocalModelSpecs.KingyBenchmark) -> some View {
+        Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 3) {
+            ForEach(source.measurements.indices, id: \.self) { index in
+                let run = source.measurements[index]
+                GridRow {
+                    Text("\(run.score.formatted())/100")
+                    Text("\(run.tokensPerSecond.formatted()) tokens/s")
+                    Text(run.hardware)
+                    Text(run.file).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                }
+                .accessibilityElement(children: .combine)
+                .help("\(run.file) · llama.cpp · \(run.tested)")
+            }
+        }
+        .font(.caption).monospacedDigit()
     }
 }

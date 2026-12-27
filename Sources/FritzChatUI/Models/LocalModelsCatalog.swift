@@ -45,6 +45,7 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
     @State private var showingArchive = false
     @State private var focusedFamily: String?
     @State private var lineWidth: CGFloat = 0
+    @State private var compactBenchmarks = false
     @State private var requiredCapabilities: Set<String> = []
     @AppStorage("localModels.layout") private var layout: LocalModelLayout = .list
     @AppStorage("localModels.collapsedFamilies") private var collapsedData: Data?
@@ -116,6 +117,9 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
                 .frame(maxWidth: .infinity, alignment: .leading)
             Divider()
             list(results, sort: sort.first)
+                // Leave room for the selected row, pinned family header and
+                // download controls when the window is close to minimum height.
+                .onGeometryChange(for: Bool.self, of: { $0.size.height < 380 }) { compactBenchmarks = $0 }
                 .overlay {
                     if results.groups.isEmpty {
                         ContentUnavailableView {
@@ -246,7 +250,7 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
                             Text(row.detailMetrics).font(.caption).foregroundStyle(.secondary)
                         }
                         if let score = row.score {
-                            LocalModelScoreDetails(score: score)
+                            LocalModelScoreDetails(score: score, compact: compactBenchmarks)
                         }
                     }
                     details(id)
