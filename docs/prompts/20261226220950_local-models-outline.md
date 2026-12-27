@@ -13,3 +13,5 @@
 ## Verification follow-up
 
 > Recheck Swift Component Catalog #2 after the disclosure spacing and gallery changes. Monitor all automatic jobs on the new head, coordinate any necessary fixes with me before editing or pushing, and report the final SHA and results. Do not merge, run local tests, or launch the app.
+
+> Monitor Swift Component Catalog #2 again after the expanded-row verification update. Check every automatic job on the latest head and coordinate any fixes with me before editing or pushing. Report the final commit and results. Do not merge, launch the app or run tests locally.

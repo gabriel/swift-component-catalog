@@ -23,14 +23,13 @@ import XCTest
 
     private struct Setup: View {
         let id: String
-        let height: CGFloat
         let catalog: Catalog
         @State private var session = UUID()
 
         var body: some View {
             Text("Setup for \(id)")
-                .frame(height: height)
-                .onChange(of: height, initial: true) { catalog.lastSetup = session }
+                .frame(height: catalog.detailHeight)
+                .onChange(of: catalog.detailHeight, initial: true) { catalog.lastSetup = session }
         }
     }
 
@@ -38,9 +37,8 @@ import XCTest
         @Bindable var catalog: Catalog
 
         var body: some View {
-            let height = catalog.detailHeight
             LocalModelsCatalog(rows: catalog.rows, selection: $catalog.selection, importModel: {}) { id in
-                Setup(id: id, height: height, catalog: catalog)
+                Setup(id: id, catalog: catalog)
             }
         }
     }
@@ -150,9 +148,15 @@ import XCTest
             }
             let session = try XCTUnwrap(catalog.lastSetup)
             catalog.lastSetup = nil
-            catalog.rows[0] = Catalog.row(1, downloaded: 42)
+            // A background inventory check changes the setup controls alone.
+            // It does not publish transfer progress to the catalog.
             catalog.detailHeight = 160
             try await self.wait(in: outline) { catalog.lastSetup != nil && outline.rect(ofRow: 1).height >= 160 }
+            XCTAssertEqual(catalog.lastSetup, session)
+            catalog.lastSetup = nil
+            catalog.rows[0] = Catalog.row(1, downloaded: 42)
+            catalog.detailHeight = 92
+            try await self.wait(in: outline) { catalog.lastSetup != nil && outline.rect(ofRow: 1).height < 160 }
             XCTAssertEqual(catalog.lastSetup, session)
             XCTAssertEqual(catalog.selection, "1")
 
