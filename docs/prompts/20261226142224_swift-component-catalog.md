@@ -33,3 +33,7 @@
 ## Native editor and gallery capture checks
 
 > Monitor the latest head of gabriel/swift-component-catalog PR #1 after carrying over Fritz’s native mention editor and making gallery capture more robust. Verify every check through completion and report the SHA and run link. Keep the other original instructions in effect.
+
+## Verify both panes before capturing a preview
+
+> Monitor the new head of gabriel/swift-component-catalog PR #1 after making split-pane captures wait for both visible panes. Check every automatic job through completion and report the head SHA, run link and any blockers. Keep the original instructions in effect.
