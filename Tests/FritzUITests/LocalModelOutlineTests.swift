@@ -88,7 +88,13 @@ import XCTest
             try await Task.sleep(for: .milliseconds(15))
         } while ContinuousClock.now < deadline
         let outline = view as? NSOutlineView
-        let state = outline.map { "Rows \($0.numberOfRows), selection \($0.selectedRow), bounds \($0.visibleRect)" }
+        let state = outline.map { outline in
+            let row = outline.selectedRow + 1
+            let summary = "Rows \(outline.numberOfRows), selection \(outline.selectedRow), bounds \(outline.visibleRect)"
+            guard row > 0, row < outline.numberOfRows,
+                  let cell = outline.view(atColumn: 0, row: row, makeIfNecessary: false) else { return summary }
+            return summary + ", detail \(outline.frameOfCell(atColumn: 0, row: row)), cell \(cell.bounds), fitting \(cell.fittingSize)"
+        }
         XCTAssertTrue(condition(), state ?? "Catalog did not finish loading", file: file, line: line)
     }
 
