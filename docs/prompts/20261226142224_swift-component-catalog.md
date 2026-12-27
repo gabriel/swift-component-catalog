@@ -37,3 +37,7 @@
 ## Verify both panes before capturing a preview
 
 > Monitor the new head of gabriel/swift-component-catalog PR #1 after making split-pane captures wait for both visible panes. Check every automatic job through completion and report the head SHA, run link and any blockers. Keep the original instructions in effect.
+
+## Preserve the shared sidebar and window style from Fritz #411
+
+> Monitor the latest head of gabriel/swift-component-catalog PR #1 after carrying over the shared window and sidebar API from merged Fritz #411. Verify every job through completion and report the head SHA, CI URL and any blockers. Keep the original instructions in effect.

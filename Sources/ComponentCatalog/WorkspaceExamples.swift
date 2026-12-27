@@ -52,6 +52,7 @@ final class SampleProject: Identifiable {
 final class SampleWorkspace {
     var projects: [SampleProject]
     var project: SampleProject
+    var projectItems: [ChatProjectItem<UUID>] { projects.map { ChatProjectItem(id: $0.id, name: $0.name) } }
     var chat: SampleChat { project.chat }
     var creatingProject = false
     var showsThreads = false
@@ -110,7 +111,7 @@ struct WorkspaceDemo: View {
                     }
                 } else {
                     ChatProjectsSplitView(
-                        projects: workspace.projects.map { ChatProjectItem(id: $0.id, name: $0.name) },
+                        projects: workspace.projectItems,
                         selection: workspace.selection, create: { workspace.creatingProject = true },
                         edit: { id in editing = workspace.projects.first { $0.id == id } }
                     ) {
@@ -201,26 +202,25 @@ struct ProjectsExample: View {
                 FritzButton("Open Workspace", isPrimary: true) { openWindow(id: "main") }
             }
             Divider()
-            ForEach(workspace.projects) { project in
-                HStack(spacing: 12) {
-                    Image(systemName: project.id == workspace.project.id ? "folder.fill" : "folder")
-                        .foregroundStyle(.tint)
-                    Button(project.name) { workspace.project = project }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(project.id == workspace.project.id ? .isSelected : [])
-                    Spacer()
-                    Text(project.chat.title).foregroundStyle(.secondary).lineLimit(1)
-                    FritzIconButton("Project Settings", systemImage: "ellipsis") { editing = project }
+            HStack(alignment: .top, spacing: 16) {
+                ChatProjectsSidebar(projects: workspace.projectItems, selection: workspace.selection) { id in
+                    editing = workspace.projects.first { $0.id == id }
                 }
+                .frame(width: ChatLayout.idealSidebarWidth)
+                Divider()
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(workspace.project.name).font(.headline)
+                    LabeledContent("Current chat", value: workspace.chat.title)
+                    HStack {
+                        FritzButton("New Chat", action: workspace.newChat)
+                        FritzButton("Previous Chats") { showsHistory = true }
+                            .popover(isPresented: $showsHistory) { SampleHistory(project: workspace.project) }
+                    }
+                }
+                .padding(.top, 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Divider()
-            Text(workspace.project.name).font(.headline)
-            HStack {
-                FritzButton("New Chat", action: workspace.newChat)
-                FritzButton("Previous Chats") { showsHistory = true }
-                    .popover(isPresented: $showsHistory) { SampleHistory(project: workspace.project) }
-            }
-            LabeledContent("Current chat", value: workspace.chat.title)
+            .frame(height: 220)
         }
         .sheet(item: $editing) { EditProject(project: $0) }
     }

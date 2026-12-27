@@ -77,7 +77,8 @@ enum Example: String, Identifiable, CaseIterable {
             .init(.chat, "Markdown", "text.alignleft", [.markdown: ["ChatMarkdown"]])
         case .projects:
             .init(.workspace, "Projects & History", "sidebar.left", [
-                .chat: ["ChatProjectsSplitView", "ChatWorkspaceToolbar", "ChatWorkspaceCommands", "ChatHistoryPopover",
+                .chat: ["ChatProjectsSidebar", "ChatProjectsSplitView", "ChatProjectItem", "ChatLayout",
+                        "ChatWorkspaceToolbar", "ChatWorkspaceCommands", "ChatHistoryPopover",
                         "ChatNewProjectButton", "ChatProjectSettings", "ProjectChatThreads",
                         "ChatThreadItem", "ChatThreadProject", "FritzWindowStyle", "AppAppearance",
                         "fritzWindowStyle", "fritzWindowBackground", "chatDetailSurface"],
