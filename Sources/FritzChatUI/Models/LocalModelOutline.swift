@@ -288,8 +288,14 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
             guard row >= 0, let cell = outline.view(atColumn: 0, row: row, makeIfNecessary: false) as? HostedCell else { return }
             let width = outline.frameOfCell(atColumn: 0, row: row).width
             guard width > 0 else { return }
-            cell.resizeDetail(to: width)
-            outline.noteHeightOfRows(withIndexesChanged: IndexSet(integer: row))
+            // Measure the new SwiftUI layout before AppKit caches its height.
+            // A window resize should track the column without a row animation.
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0
+                cell.resizeDetail(to: width)
+                cell.layoutSubtreeIfNeeded()
+                outline.noteHeightOfRows(withIndexesChanged: IndexSet(integer: row))
+            }
         }
 
         func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
