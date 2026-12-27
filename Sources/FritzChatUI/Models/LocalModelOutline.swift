@@ -236,10 +236,15 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
             @available(*, unavailable)
             required init?(coder: NSCoder) { fatalError() }
 
-            override func setFrameSize(_ newSize: NSSize) {
-                super.setFrameSize(newSize)
-                if let width = host.rootView.detailWidth, newSize.width > 0, newSize.width != width {
-                    host.rootView.detailWidth = newSize.width
+            override func layout() {
+                super.layout()
+                guard let width = host.rootView.detailWidth, bounds.width > 0, bounds.width != width else { return }
+                // Let AppKit finish resizing the row before changing its intrinsic height.
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, let width = host.rootView.detailWidth,
+                          bounds.width > 0, bounds.width != width else { return }
+                    host.rootView.detailWidth = bounds.width
+                    host.invalidateIntrinsicContentSize()
                 }
             }
 

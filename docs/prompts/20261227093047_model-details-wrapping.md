@@ -23,3 +23,5 @@ Inspect the checkout, latest GitHub runs, annotations and job logs first. Pass `
 ### Delegated monitoring
 
 > Monitor the Swift Component Catalog PR for codex/model-outline-measurement via the GitHub connector. Report all automatic checks on the latest commit. Coordinate any failure fixes with me before editing or pushing and recheck any updated head. Do not merge, launch apps or run tests locally.
+
+> Recheck Swift Component Catalog #7 via the GitHub connector after the resize update. Monitor the new head to completion, coordinate fixes before editing or pushing, and report the outcome. Do not merge or run local tests.
