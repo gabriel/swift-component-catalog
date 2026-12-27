@@ -1,0 +1,223 @@
+import AppKit
+@testable import ComponentCatalog
+import FritzUI
+import ScreenCaptureKit
+import SwiftUI
+import XCTest
+
+/// Render actual AppKit windows so scroll views, text selection, toolbars and
+/// glass are laid out and composited the way they are in the catalog.
+@MainActor final class GalleryRenderingTests: XCTestCase {
+    func testAllExamplesRenderInBothAppearances() async throws {
+        let samples = Samples()
+        for scheme in [ColorScheme.light, .dark] {
+            for example in Example.allCases {
+                try await render(ExampleView(example: example, samples: samples),
+                                 name: example.rawValue, title: example.info.title, scheme: scheme)
+            }
+            try await render(ListsExample(showTable: true), name: "table", title: "Lists & Tables", scheme: scheme)
+            let providers = SampleModels()
+            for state in [SampleModels.Scenario.loading, .empty, .failure] {
+                providers.scenario = state
+                try await render(ProvidersExample(models: providers), name: "providers-\(state.rawValue.lowercased())",
+                                 title: "Provider Setup", scheme: scheme)
+            }
+            try await render(SampleSettings(samples: samples).fritzWindowBackground(),
+                             name: "settings", title: "Settings", scheme: scheme, width: 560, height: 360)
+            try await render(CatalogBrowser(selection: .constant(.conversation))
+                .environment(samples).fritzWindowBackground(resizable: true),
+                name: "browser", title: nil, scheme: scheme, width: 1120, height: 780)
+            try await render(CatalogBrowser(selection: .constant(.tabs), search: "Bonsplit", showInspector: true)
+                .environment(samples).fritzWindowBackground(resizable: true),
+                name: "inspector", title: nil, scheme: scheme, width: 1240, height: 780)
+            try await render(CatalogBrowser(selection: .constant(.conversation), search: "No matching component")
+                .environment(samples).fritzWindowBackground(resizable: true),
+                name: "search-empty", title: nil, scheme: scheme, width: 940, height: 640)
+            try await render(ChatSurface(chat: SampleChat(populated: false)),
+                             name: "conversation-empty", title: "New Chat", scheme: scheme)
+            let workspace = SampleWorkspace()
+            for inline in [false, true] {
+                workspace.showsThreads = inline
+                try await render(WorkspaceDemo(workspace: workspace).fritzWindowBackground(resizable: true),
+                                 name: inline ? "threads" : "workspace", title: nil, scheme: scheme, width: 1024)
+            }
+            for location in ModelsLocation.allCases {
+                try await render(ModelsCatalogView(store: samples.models, runtime: samples.models, location: location),
+                                 name: "models-\(location.rawValue)", title: location.title, scheme: scheme, width: 1024)
+            }
+        }
+    }
+
+    func testConversationRestoresOlderRowAndReturnsToLatest() async throws {
+        let transcript = ChatTranscript(idType: Int64.self)
+        let frames = RowFrames()
+        let conversation = ChatConversation(transcript: transcript, isResponding: false) {
+            ForEach(Int64(0)..<20, id: \.self) { id in
+                ChatUserMessage(content: "Message \(id + 1)")
+                    .frame(minHeight: 60)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("transcript")) } action: {
+                        frames.rows[id] = $0
+                    }
+                    .id(id)
+            }
+        } composer: {
+            Text("Draft").frame(height: 60)
+        }
+        .coordinateSpace(.named("transcript"))
+
+        try await withPanel(conversation, name: "reading-position", title: "Conversation",
+                            scheme: .light, width: 720, height: 560) { _ in
+            try await frames.requireVisible(19, in: transcript)
+            XCTAssertLessThan(try XCTUnwrap(frames.rows[0]).maxY, 0)
+            transcript.scroll = ChatScrollState(followsLatest: false)
+            transcript.position.scrollTo(id: Int64(0), anchor: .top)
+            try await frames.requireVisible(0, in: transcript)
+            XCTAssertGreaterThan(try XCTUnwrap(frames.rows[19]).minY, transcript.viewportHeight)
+            transcript.scroll = ChatScrollState()
+            transcript.followLatest()
+            try await frames.requireVisible(19, in: transcript)
+        }
+    }
+
+    @MainActor private final class RowFrames {
+        var rows: [Int64: CGRect] = [:]
+
+        func requireVisible(_ id: Int64, in transcript: ChatTranscript) async throws {
+            let deadline = ContinuousClock.now + .seconds(3)
+            while ContinuousClock.now < deadline {
+                if let row = rows[id], row.height > 0, row.minY >= -1, row.maxY <= transcript.viewportHeight + 1 {
+                    return
+                }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            XCTFail("Row \(id) was outside the \(transcript.viewportHeight) pt viewport, frame \(String(describing: rows[id]))")
+        }
+    }
+
+    private func withPanel<V: View>(_ view: V, name: String, title: String?, scheme: ColorScheme,
+                                    width: Int, height: Int, inspect: (NSWindow) async throws -> Void) async throws {
+        let label = "\(name)-\(scheme == .dark ? "dark" : "light")"
+        FileHandle.standardError.write(Data("Rendering \(label)\n".utf8))
+        // A stuck AppKit layout can block even XCTest's main-thread timeout handling.
+        let timeout = DispatchWorkItem {
+            FileHandle.standardError.write(Data("Timed out rendering \(label)\n".utf8))
+            fatalError("Timed out rendering \(label)")
+        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 45, execute: timeout)
+        defer { timeout.cancel() }
+
+        _ = NSApplication.shared
+        let rect = NSRect(x: 0, y: 0, width: width, height: height)
+        let host = NSHostingController(rootView: view
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(FritzWindowStyle.contentBackground)
+            .environment(\.colorScheme, scheme)
+            .environment(\.controlActiveState, .key)
+            .environment(\.locale, Locale(identifier: "en_US")))
+        // The fixture owns the window size. Never ask a transcript or split view
+        // to recompute the window's ideal size as it changes its scroll position.
+        host.sizingOptions = []
+        let window = NSPanel(contentRect: rect,
+                             styleMask: [.titled, .resizable, .closable, .miniaturizable, .nonactivatingPanel],
+                             backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.animationBehavior = .none
+        window.toolbarStyle = .unified
+        window.title = title ?? ""
+        window.titleVisibility = title == nil ? .hidden : .visible
+        window.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
+        window.colorSpace = .sRGB
+        host.view.frame = rect
+        window.contentViewController = host
+        window.setContentSize(rect.size)
+        window.center()
+        window.orderBack(nil)
+        defer {
+            window.makeFirstResponder(nil)
+            window.toolbar = nil
+            window.contentViewController = nil
+            window.close()
+        }
+        window.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(200))
+        window.layoutIfNeeded()
+        try await inspect(window)
+    }
+
+    private func render<V: View>(_ view: V, name: String, title: String?, scheme: ColorScheme,
+                                 width: Int = 840, height: Int = 700) async throws {
+        try await withPanel(view, name: name, title: title, scheme: scheme, width: width, height: height) { window in
+            try await verify(window, label: "\(name)-\(scheme == .dark ? "dark" : "light")")
+        }
+    }
+
+    private func verify(_ window: NSWindow, label: String) async throws {
+        let bitmap = try await capture(window, label: label)
+
+        if let path = ProcessInfo.processInfo.environment["CATALOG_PREVIEW_DIRECTORY"] {
+            let directory = URL(filePath: path, directoryHint: .isDirectory)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let data = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+            try data.write(to: directory.appending(path: "\(label).png"))
+        }
+
+        // Exclude native chrome and rounded corners. A blank content region
+        // should still fail when the title and traffic lights rendered correctly.
+        let pixels = try XCTUnwrap(bitmap.bitmapData)
+        let stride = bitmap.bitsPerPixel / 8
+        XCTAssertEqual(bitmap.bitsPerSample, 8)
+        let scale = CGFloat(bitmap.pixelsWide) / window.frame.width
+        let top = Int((window.frame.height - window.contentLayoutRect.maxY + 4) * scale)
+        let inset = Int(15 * scale)
+        var darkest = 255
+        var lightest = 0
+        for row in top..<(bitmap.pixelsHigh - inset) {
+            let line = pixels.advanced(by: row * bitmap.bytesPerRow)
+            for col in inset..<(bitmap.pixelsWide - inset) {
+                let value = Int(line[col * stride + 1])
+                darkest = min(darkest, value)
+                lightest = max(lightest, value)
+            }
+            if lightest - darkest > 64 { return }
+        }
+        XCTFail("No legible content on \(label)")
+    }
+
+    private enum CaptureError: Error { case missingWindow(CGWindowID) }
+
+    // ScreenCaptureKit can tear down a capture before its first frame when
+    // switching windows. Retry capture only, never the layout or assertions.
+    private func capture(_ window: NSWindow, label: String) async throws -> NSBitmapImageRep {
+        let id = CGWindowID(window.windowNumber)
+        for attempt in 1...2 {
+            do {
+                return try await captureWindow(id)
+            } catch {
+                try Task.checkCancellation()
+                guard window.windowNumber == Int(id), window.isVisible else { throw error }
+                let message = "Capture \(attempt) of \(label) failed (\(error)). Retrying the same window.\n"
+                FileHandle.standardError.write(Data(message.utf8))
+                try await Task.sleep(for: .milliseconds(250))
+            }
+        }
+        return try await captureWindow(id)
+    }
+
+    /// Limit WindowServer capture to this process and this exact sample window.
+    private func captureWindow(_ id: CGWindowID) async throws -> NSBitmapImageRep {
+        let content = try await SCShareableContent.currentProcess
+        guard let fixture = content.windows.first(where: {
+            $0.windowID == id && $0.owningApplication?.processID == ProcessInfo.processInfo.processIdentifier
+        }) else { throw CaptureError.missingWindow(id) }
+        let filter = SCContentFilter(desktopIndependentWindow: fixture)
+        let configuration = SCStreamConfiguration()
+        configuration.width = Int(fixture.frame.width * CGFloat(filter.pointPixelScale))
+        configuration.height = Int(fixture.frame.height * CGFloat(filter.pointPixelScale))
+        configuration.showsCursor = false
+        configuration.ignoreShadowsSingleWindow = true
+        configuration.includeChildWindows = false
+        defer { withExtendedLifetime((content, fixture, filter, configuration)) {} }
+        let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
+        return NSBitmapImageRep(cgImage: image)
+    }
+}

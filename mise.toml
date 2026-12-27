@@ -1,0 +1,20 @@
+[tasks.setup]
+description = "Resolve the committed package versions"
+run = "swift package resolve --force-resolved-versions"
+
+[tasks.build]
+description = "Build and sign the native component catalog"
+run = "./scripts/build-app.sh"
+
+[tasks.dev-open]
+description = "Open the catalog for interactive development"
+depends = ["build"]
+run = "open dist/ComponentCatalog.app"
+
+[tasks.build-tests]
+description = "Compile library and catalog tests"
+run = "swift build --build-tests --force-resolved-versions"
+
+[tasks.test]
+description = "Run library and catalog tests on a Mac with a GUI session"
+run = "swift test --force-resolved-versions"

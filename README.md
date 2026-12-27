@@ -1,5 +1,83 @@
 # Swift Component Catalog
 
-Shared native macOS components and an interactive SwiftUI catalog for [Fritz](https://github.com/gabriel/fritz) and [Hancho](https://github.com/gabriel/hancho).
+Native macOS SwiftUI components used by [Fritz](https://github.com/gabriel/fritz) and [Hancho](https://github.com/gabriel/hancho). The **Component Catalog** app demonstrates the shared controls in 27 interactive examples.
 
-The initial package and app are on the [catalog branch](https://github.com/gabriel/swift-component-catalog/tree/codex/swift-component-catalog) while the extraction is under review.
+## Explore the components
+
+Use macOS 15 or newer with Xcode, Swift 6.3 or newer, and [mise](https://mise.jdx.dev).
+
+```sh
+mise trust mise.toml
+mise setup
+mise dev-open
+```
+
+`mise build` stages and signs `dist/ComponentCatalog.app`. You can also open `Package.swift` in Xcode and run the **ComponentCatalog** scheme.
+
+- Browse Chat, Workspace, Controls, Models and Settings. Search by title, Swift type, or module. Select **Component Inspector** (⌥⌘I) to see the types and copy an import.
+- Try light, dark, and system appearance. Use **Reset Example** (⌘R) to restore sample data. Projects and models share state with their sample windows.
+- In **Projects & History**, select a project in the same sidebar Fritz uses. Choose **Projects** or **Chat Threads**, then **Open Workspace**. Create projects, send messages, switch conversations, and archive history. Both sidebar styles share the same data. Use ⌘0 to return to the catalog.
+- Try an offline provider in **Connection Fields**. Reveal the sample key and refresh the models, including a simulated discovery failure.
+- Open **Model Catalogs** for the full Local Models and Remote Models windows. **Setup & Downloads** includes simulated progress, cancellation, and failure. **Settings** (⌘,) presents the storage and update controls.
+
+The examples use synthetic conversations, an in-memory model store and simulated integration and update services. They do not open provider connections, download weights, save API keys, move model files, or start a model process. Use sample values. Native preferences such as table layout can persist in the catalog’s own defaults. Explicit links, file panels, and copy actions use macOS as usual.
+
+## Example source
+
+| Section | SwiftUI examples |
+| --- | --- |
+| Chat | [Conversation, composer, mentions, message usage, activity and Markdown](Sources/ComponentCatalog/ChatExamples.swift) |
+| Workspace | [Projects, chat history, setup, tabs and split panes](Sources/ComponentCatalog/WorkspaceExamples.swift) and [inline threads](Sources/ComponentCatalog/SampleThreads.swift) |
+| Controls | [Buttons, menus, dialogs, search, wrapping, lists and tables](Sources/ComponentCatalog/ControlExamples.swift) |
+| Models | [Model and provider pickers](Sources/ComponentCatalog/PickerExamples.swift), [connection fields, provider setup, model catalogs, downloads, import, storage, sessions and Ollama](Sources/ComponentCatalog/ModelExamples.swift) |
+| Settings | [Connected apps, services, MCP, remote access, WhatsApp and updates](Sources/ComponentCatalog/SettingsExamples.swift) |
+
+## Use the libraries
+
+Add `https://github.com/gabriel/swift-component-catalog.git` to your Swift package dependencies. Pin a reviewed commit in both your manifest and your lockfile. Pick the products your app needs.
+
+```swift
+.target(name: "MyApp", dependencies: [
+    .product(name: "FritzChatUI", package: "swift-component-catalog"),
+    .product(name: "FritzChatMarkdown", package: "swift-component-catalog"),
+])
+```
+
+```swift
+import FritzChatMarkdown
+import FritzChatUI
+import SwiftUI
+
+struct Message: View {
+    let text: String
+    let copy: @MainActor () async -> Bool
+
+    var body: some View {
+        ChatReply(copy: copy) {
+            ChatMarkdown(text, allowsAttachments: false)
+        }
+    }
+}
+```
+
+| Product | Contents |
+| --- | --- |
+| [FritzChatCore](Sources/FritzChatCore) | Conversation history, mention drafts, hardware and local model contracts |
+| [FritzChatUI](Sources/FritzChatUI) | Window style, controls, project navigation, composer, transcript, pickers, local catalog and dialogs |
+| [FritzChatMarkdown](Sources/FritzChatMarkdown) | Textual rendering, selection, and attachment policy |
+| [FritzModelCore](Sources/FritzModelCore) | Provider and model values, usage summaries, bundled model data, signed release projections, and integration transport contracts |
+| [FritzUI](Sources/FritzUI) | Full model management, provider editors, downloads, activity rows, usage details, and integration settings. Re-exports FritzChatUI. |
+| [FritzUpdateUI](Sources/FritzUpdateUI) | Update channels, Settings controls, and the Check for Updates command |
+| [Bonsplit](Packages/Bonsplit) | Tab bars, draggable tabs and split panes |
+
+The package has no dependency on either host. The chat products can be used without the full model catalog or Sparkle. Hosts supply persistence, process ownership, networking, and credentials through [model store protocols](Sources/FritzUI/ModelsConfigurationBackend.swift), [IntegrationTransport](Sources/FritzModelCore/IntegrationClient.swift), and [AppUpdateControlling](Sources/FritzUpdateUI). Fritz supplies its agent adapters in `FritzModelsRuntime`, state in `FritzState`, and the Sparkle lifecycle in `FritzUpdates`.
+
+## Add and verify an example
+
+Add a case and its searchable symbols in [Examples.swift](Sources/ComponentCatalog/Examples.swift) and render the real component from [ExampleView](Sources/ComponentCatalog/CatalogBrowser.swift). Keep sample services in the executable target.
+
+`mise build-tests` compiles all suites. On a Mac with an active graphical session, `mise test` exercises the components and renders every gallery page in light and dark appearance. It uses nonactivating panels and captures only the current test process’s own sample windows. Set `CATALOG_PREVIEW_DIRECTORY` to an absolute output directory to save the native renders. GitHub Actions verifies the locked build and staged bundle. Fritz’s Mac mini CI also runs these tests for its pinned revision, alongside its host-specific snapshot comparisons.
+
+## License
+
+The shared libraries and catalog app are [AGPL-3.0-only](LICENSE), extracted from Fritz. [Bonsplit](Packages/Bonsplit/LICENSE) retains its MIT license. Dependencies retain their respective licenses.

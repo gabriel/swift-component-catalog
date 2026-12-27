@@ -1,0 +1,51 @@
+name: Component Catalog
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: catalog-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build the macOS app and test bundles
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Select Xcode with Swift 6.3 or later
+        run: |
+          for xcode in "$(xcode-select -p)" /Applications/Xcode*.app/Contents/Developer; do
+            export DEVELOPER_DIR="$xcode"
+            if xcrun swift --version | grep -Eq 'Swift version (6\.([3-9]|[1-9][0-9]+)|[7-9]\.|[1-9][0-9]+\.)'; then
+              xcodebuild -version
+              echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+              exit 0
+            fi
+          done
+          echo "Swift 6.3 or later is required" >&2
+          exit 1
+      - uses: jdx/mise-action@v5.2.7
+        with:
+          version: 2026.8.8
+      - run: mise setup
+      - run: mise build-tests
+      - name: Stage and inspect Component Catalog
+        run: |
+          mise build
+          app=dist/ComponentCatalog.app
+          codesign --verify --strict --deep "$app"
+          test -x "$app/Contents/MacOS/ComponentCatalog"
+          test -f "$app/Contents/Resources/ModelCatalog_ModelCatalog.bundle/Contents/Resources/ModelCatalog.json"
+          test -f "$app/Contents/Resources/textual_Textual.bundle/Contents/Resources/prism-bundle.js"
+          test -f "$app/Contents/Resources/Licenses/Bonsplit.txt"
+          git diff --exit-code -- Package.resolved
