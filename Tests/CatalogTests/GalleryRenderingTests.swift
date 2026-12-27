@@ -1,6 +1,7 @@
 import AppKit
 @testable import ComponentCatalog
-import FritzUI
+import FritzChatUI
+@testable import FritzUI
 import ScreenCaptureKit
 import SwiftUI
 import XCTest
@@ -41,11 +42,77 @@ import XCTest
                 try await render(WorkspaceDemo(workspace: workspace).fritzWindowBackground(resizable: true),
                                  name: inline ? "threads" : "workspace", title: nil, scheme: scheme, width: 1024)
             }
+            let models = SampleModels()
             for location in ModelsLocation.allCases {
-                try await render(ModelsCatalogView(store: samples.models, runtime: samples.models, location: location),
-                                 name: "models-\(location.rawValue)", title: location.title, scheme: scheme, width: 1024)
+                let catalog = ModelsCatalogView(store: models, runtime: models, location: location)
+                let name = "models-\(location.rawValue)"
+                let appearance = scheme == .dark ? "dark" : "light"
+                try await withPanel(catalog, name: name, title: location.title, scheme: scheme,
+                                    width: 1024, height: 700) { window in
+                    try await verify(window, label: "\(name)-\(appearance)")
+                    guard location == .local else { return }
+                    window.setContentSize(NSSize(width: 860, height: 600))
+                    window.layoutIfNeeded()
+                    try await expandLocalModel(in: window, models: models)
+                    try await verify(window, label: "\(name)-expanded-\(appearance)")
+                }
             }
+            try await renderInlineSetup(models: models, scheme: scheme)
         }
+    }
+
+    // Hold each state for capture. The in-memory inventory otherwise finishes
+    // checking while AppKit is still fitting the new row.
+    private func renderInlineSetup(models: SampleModels, scheme: ColorScheme) async throws {
+        let model = try XCTUnwrap(models.nativeModelCatalog.first {
+            $0.category == .llm && !$0.isArchived && !models.installedIDs.contains($0.id)
+        })
+        for stage in [DownloadsExample.Stage.verifying, .progress, .failed] {
+            let row = LocalModelRow(id: model.id, name: model.name, help: "", descriptor: model,
+                                    status: nil, isRunning: false, installed: false,
+                                    download: stage == .verifying ? nil : stage.state)
+            let catalog = LocalModelsCatalog(rows: [row], selection: .constant(row.id), importModel: {}) { _ in
+                LocalModelSetupSheet(inline: true, model: model, state: stage.state,
+                    memoryGB: models.hardware.memoryGB, storage: models.modelStorage, installedDirectory: nil,
+                    quantizedKVCache: .constant(false), primaryActionTitle: "Download", canSubmit: stage == .failed,
+                    isSaving: false, isDownloading: stage == .progress, close: {}, stopDownload: {}, submit: {}) {
+                    EmptyView()
+                }
+            }
+            try await render(catalog, name: "models-local-\(stage.rawValue.lowercased())",
+                             title: "Local Models", scheme: scheme, width: 860, height: 600)
+        }
+    }
+
+    private func expandLocalModel(in window: NSWindow, models: SampleModels) async throws {
+        func findOutline(in view: NSView) -> NSOutlineView? {
+            if let outline = view as? NSOutlineView { return outline }
+            for child in view.subviews {
+                if let outline = findOutline(in: child) { return outline }
+            }
+            return nil
+        }
+        let outline = try XCTUnwrap(findOutline(in: XCTUnwrap(window.contentView)))
+        let row = try XCTUnwrap((0..<outline.numberOfRows).first { !outline.frameOfOutlineCell(atRow: $0).isEmpty })
+        let summary = try XCTUnwrap(outline.view(atColumn: 0, row: row, makeIfNecessary: true))
+        let marker = outline.frameOfOutlineCell(atRow: row)
+        let label = outline.convert(summary.bounds, from: summary)
+        XCTAssertFalse(marker.intersects(label), "Disclosure \(marker) overlaps model content \(label)")
+        window.makeFirstResponder(outline)
+        outline.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        let deadline = ContinuousClock.now + .seconds(3)
+        var previousHeight: CGFloat?
+        repeat {
+            try await Task.sleep(for: .milliseconds(20))
+            window.layoutIfNeeded()
+            guard outline.isItemExpanded(outline.item(atRow: row)),
+                  models.nativeModelCatalog.contains(where: { models.modelDownloads[$0.id]?.downloadDirectory != nil })
+            else { continue }
+            let height = outline.rect(ofRow: row + 1).height
+            if height == previousHeight, height > outline.rect(ofRow: row).height { return }
+            previousHeight = height
+        } while ContinuousClock.now < deadline
+        XCTFail("Expected an inline setup row below the selected model")
     }
 
     func testConversationRestoresOlderRowAndReturnsToLatest() async throws {
