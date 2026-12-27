@@ -1,0 +1,11 @@
+# Show available memory in Model Status
+
+## User request
+
+> memory says 36% free but it is ACTUALLY closer to 60% free since there is stuff if memory by system that could be paged out or released like caches... how can we show a better value for that in the memory status.
+
+The screenshot shows the toolbar percentage, tooltip and Model Status popover on a 32 GiB Mac with no local model running.
+
+## Delegated monitoring
+
+> Monitor the ready PR for gabriel/swift-component-catalog branch codex/available-memory-status in /var/folders/2n/0y07sgr52bb6t7db7wpl93mh0000gn/T/fritz-memory.E07PpBA0/swift-component-catalog. Follow its automatic build through completion. Diagnose and fix change-related failures on this branch, commit and push any needed fixes and monitor each updated head. Coordinate with me before editing so Fritz can pin the correct revision. Do not merge, launch apps or run tests locally. Report the final SHA, PR URL, checks, run URL and any blocker.
