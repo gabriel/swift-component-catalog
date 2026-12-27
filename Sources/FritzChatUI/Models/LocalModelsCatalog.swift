@@ -211,26 +211,11 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
                 modelRow(row, sort: sort).id(row.id)
             case .details(let id):
                 details(id)
-                    .modifier(DetailSizing())
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.trailing, 6).padding(.vertical, 8)
                     .id(id)
             }
-        }
-    }
-
-    // AppKit asks the hosting view for its intrinsic height without a width.
-    // Measure at the actual cell width so wrapped lines count toward row height.
-    private struct DetailSizing: ViewModifier {
-        @State private var width: CGFloat?
-
-        func body(content: Content) -> some View {
-            content
-                .frame(width: width, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
-                    if width > 0 { self.width = width }
-                }
         }
     }
 

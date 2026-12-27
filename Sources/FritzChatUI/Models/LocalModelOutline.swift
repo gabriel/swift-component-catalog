@@ -207,14 +207,18 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
         private struct Cell: View {
             let content: Content
             let environment: EnvironmentValues
-            var body: some View { content.environment(\.self, environment) }
+            var detailWidth: CGFloat?
+
+            var body: some View {
+                content.environment(\.self, environment).frame(width: detailWidth, alignment: .leading)
+            }
         }
 
         private final class HostedCell: NSTableCellView {
             private let host: NSHostingView<Cell>
 
-            init(_ content: Content, environment: EnvironmentValues) {
-                host = NSHostingView(rootView: Cell(content: content, environment: environment))
+            init(_ content: Content, environment: EnvironmentValues, detailWidth: CGFloat?) {
+                host = NSHostingView(rootView: Cell(content: content, environment: environment, detailWidth: detailWidth))
                 super.init(frame: .zero)
                 host.sceneBridgingOptions = []
                 host.sizingOptions = .intrinsicContentSize
@@ -232,6 +236,13 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
             @available(*, unavailable)
             required init?(coder: NSCoder) { fatalError() }
 
+            override func setFrameSize(_ newSize: NSSize) {
+                super.setFrameSize(newSize)
+                if let width = host.rootView.detailWidth, newSize.width > 0, newSize.width != width {
+                    host.rootView.detailWidth = newSize.width
+                }
+            }
+
             // AppKit updates this when focus moves between the list and search.
             override var backgroundStyle: NSView.BackgroundStyle {
                 didSet {
@@ -242,21 +253,33 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
             }
 
             func update(_ content: Content, environment: EnvironmentValues) {
+                update(content, environment: environment, detailWidth: host.rootView.detailWidth)
+            }
+
+            func update(_ content: Content, environment: EnvironmentValues, detailWidth: CGFloat?) {
                 var environment = environment
                 environment.backgroundProminence = backgroundStyle == .emphasized ? .increased : .standard
-                host.rootView = Cell(content: content, environment: environment)
+                host.rootView = Cell(content: content, environment: environment, detailWidth: detailWidth)
             }
         }
 
         func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
             guard let item = item as? Item else { return nil }
+            // Automatic row heights ask for intrinsic size before the first layout.
+            // Give wrapped details their column width up front, including on reuse.
+            let detailWidth: CGFloat?
+            if case .details = item.row {
+                detailWidth = outlineView.frameOfCell(atColumn: 0, row: outlineView.row(forItem: item)).width
+            } else {
+                detailWidth = nil
+            }
             let identifier = NSUserInterfaceItemIdentifier("LocalModelCell")
             let content = parent.content(item.row)
             if let cell = outlineView.makeView(withIdentifier: identifier, owner: nil) as? HostedCell {
-                cell.update(content, environment: environment)
+                cell.update(content, environment: environment, detailWidth: detailWidth)
                 return cell
             }
-            let cell = HostedCell(content, environment: environment)
+            let cell = HostedCell(content, environment: environment, detailWidth: detailWidth)
             cell.identifier = identifier
             return cell
         }
