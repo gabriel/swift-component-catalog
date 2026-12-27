@@ -18,8 +18,8 @@ struct LocalModelLine: View {
     var sort: ((LocalModelSort.Column) -> Void)?
     var expanded = false
 
-    // Summary and header always use the same width. Keep the current sort
-    // visible even when a narrower window needs to drop a secondary column.
+    // Summary and header always use the same width. Keep the selected
+    // secondary column visible when space is tight. Version is menu-only.
     private var secondaryColumns: Set<LocalModelSort.Column> {
         let columns: [LocalModelSort.Column] = [.family, .memory, .context, .released]
         let count = [890, 970, 1090, 1180].prefix { width >= $0 }.count
@@ -68,9 +68,6 @@ struct LocalModelLine: View {
                     Text(row.family).help(row.family)
                 }.frame(width: 88, alignment: .leading)
             }
-            column(.version) { row in
-                Text(row.comparison.version ?? "—").monospacedDigit()
-            }.frame(width: 57, alignment: .leading)
             column(.size) { row in
                 Text(parameterCount(row.comparison.parametersB)).monospacedDigit()
             }.frame(width: 45, alignment: .leading)

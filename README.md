@@ -28,7 +28,7 @@ Local Models opens with the highest **Score** first. Expand a row to compare the
 
 **Popularity** shows all-time Hugging Face downloads across the source repository. Hover for its name and the snapshot date. All variants in one repository share its count. A dash means unavailable. Sort by **Popularity** for most downloads first or **Download** for file size. Both rankings stay visible in narrow windows.
 
-Select **Families** to collapse groups and **Show Only** to compare one family, even if it is collapsed. The family menu works in either layout. Return to **All Families** to restore the grouped view. Sort by version, total or active parameters, quantization or variant using the column headers or the sort menu. The catalog remembers the layout, sort direction and collapsed families.
+Select **Families** to collapse groups and **Show Only** to compare one family, even if it is collapsed. The family menu works in either layout. Return to **All Families** to restore the grouped view. Sort by total or active parameters, quantization or variant using the column headers or the sort menu. Versions stay in model names. Choose **Version** in the sort menu for numeric ordering. The catalog remembers the layout, sort direction and collapsed families.
 
 ## Example source
 
