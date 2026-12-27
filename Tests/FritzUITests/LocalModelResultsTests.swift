@@ -1,5 +1,6 @@
 import FritzModelCore
 @testable import FritzChatUI
+import SwiftUI
 import XCTest
 
 final class LocalModelResultsTests: XCTestCase {
@@ -37,6 +38,25 @@ final class LocalModelResultsTests: XCTestCase {
         let pin = try JSONDecoder().decode(NativeModelDescriptor.self, from: data)
         return LocalModelRow(id: id, name: id, help: "", descriptor: pin, status: nil,
                              isRunning: running, installed: installed, isChat: category == .llm, download: state)
+    }
+
+    @MainActor func testInlineDetailsUseFewerLinesWhenGroupsFitSideBySide() throws {
+        let model = try XCTUnwrap(row("Sample", passed: 3).descriptor)
+        let details = LocalModelSetupDialog(
+            model: model, guidance: .init(description: nil, efforts: [.low, .high], defaultEffort: .high),
+            state: .available, memoryGB: 24, installedDirectory: nil, inline: true,
+            primaryActionTitle: "Download", canSubmit: true, isDownloading: false,
+            close: {}, stopDownload: {}, submit: {}
+        ) { EmptyView() }
+
+        // Each individual label fits at both widths. Only the number of
+        // groups sharing a line should change the height.
+        func height(at width: CGFloat) -> CGFloat {
+            NSHostingView(rootView: details.frame(width: width)).fittingSize.height
+        }
+        let wide = height(at: 800)
+        XCTAssertGreaterThan(wide, 0)
+        XCTAssertLessThan(wide, height(at: 400))
     }
 
     func testCompatiblePinsWithChatEvidenceRankAheadOfRecency() throws {
