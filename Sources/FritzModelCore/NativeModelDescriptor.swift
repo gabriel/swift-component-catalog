@@ -105,7 +105,7 @@ public struct NativeModelDescriptor: LocalModelMetadata, Decodable, Identifiable
     private let engine: String?
     private let limit: CatalogLimit?
     private let quantizedKVCacheRecommendedThroughGB: Int?
-    private let repository: String?
+    public let repository: String?
     private let files: [DownloadFile]?
     private let ollamaTag: String?
     private let ollamaLibraryID: String?

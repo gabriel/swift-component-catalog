@@ -38,6 +38,15 @@ public struct LocalModelRow: Identifiable {
     var familyKey: String { family.lowercased() }
     let comparison: LocalModelComparison
     var score: LocalModelComparison.Score? { isChat || kind == "LLM" ? comparison.score : nil }
+    var popularity: UInt64? { descriptor?.modelSpecs?.huggingFaceDownloads?.allTime }
+    var popularityDetails: String {
+        guard let downloads = descriptor?.modelSpecs?.huggingFaceDownloads else {
+            return "No published download count for this model."
+        }
+        let source = descriptor?.repository ?? "this repository"
+        return "\(downloads.allTime.formatted()) all-time Hugging Face downloads across all files in \(source) as of \(downloads.asOf)."
+    }
+
     var summaryName: String {
         guard let quant = comparison.quantization?.name else { return name }
         let suffix = " (\(quant))"

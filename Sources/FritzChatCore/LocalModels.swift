@@ -241,6 +241,7 @@ public struct ModelGuidance: Sendable {
 public protocol LocalModelMetadata: Sendable {
     var name: String { get }
     var family: String { get }
+    var repository: String? { get }
     var modelSpecs: LocalModelSpecs? { get }
     var quantization: String? { get }
     var modelFilename: String? { get }
@@ -263,6 +264,7 @@ public protocol LocalModelMetadata: Sendable {
 }
 
 public extension LocalModelMetadata {
+    var repository: String? { nil }
     var modelSpecs: LocalModelSpecs? { nil }
     var quantization: String? { nil }
     var modelFilename: String? { nil }

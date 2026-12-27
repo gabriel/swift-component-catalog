@@ -120,6 +120,32 @@ final class LocalModelResultsTests: XCTestCase {
         }
     }
 
+    func testPopularitySortsRepositoryTotalsWithoutChangingScoresOrDownloadSize() throws {
+        func listing(_ name: String, _ downloads: UInt64, bytes: UInt64) throws -> LocalModelRow {
+            let stats: [String: Any] = ["all_time": downloads, "as_of": "2026-12-27"]
+            return try row(name, weights: bytes, specs: ["hugging_face_downloads": stats])
+        }
+        let popular = try listing("Popular", 5_000_000_000, bytes: 10)
+        let second = try listing("Another variant", 5_000_000_000, bytes: 30)
+        let fewer = try listing("Fewer", 92, bytes: 20)
+        let zero = try listing("Zero", 0, bytes: 40)
+        let unknown = try row("Unknown", weights: 50)
+        let models = [unknown, popular, zero, second, fewer]
+        XCTAssertNil(unknown.popularity)
+        XCTAssertEqual(zero.popularity, 0)
+        XCTAssertTrue(popular.popularityDetails.contains("2026-12-27"))
+        XCTAssertEqual(Set(models.compactMap { $0.score?.points }).count, 1)
+        XCTAssertEqual(LocalModelSort.Column.popularity.initialOrder, .reverse)
+        func names(_ column: LocalModelSort.Column, _ order: SortOrder) throws -> [String] {
+            let data = try JSONEncoder().encode([LocalModelSort(column: column, order: order)])
+            let sort = try JSONDecoder().decode([LocalModelSort].self, from: data)
+            return LocalModelResults(models, hardware: mac, sort: sort).rows.map(\.name)
+        }
+        XCTAssertEqual(try names(.popularity, .reverse), ["Another variant", "Popular", "Fewer", "Zero", "Unknown"])
+        XCTAssertEqual(try names(.popularity, .forward), ["Zero", "Fewer", "Another variant", "Popular", "Unknown"])
+        XCTAssertEqual(try names(.download, .reverse), ["Unknown", "Zero", "Another variant", "Fewer", "Popular"])
+    }
+
     func testMissingMetadataAndQuantizationLabelsSortNaturally() throws {
         let small = try row("Qwen3.9 800M (IQ_1_M)", memory: 20)
         let medium = try row("Qwen3.10 9B-A5B (Q4_K_S)", memory: 16)

@@ -22,9 +22,9 @@ struct LocalModelLine: View {
     // visible even when a narrower window needs to drop a secondary column.
     private var secondaryColumns: Set<LocalModelSort.Column> {
         let columns: [LocalModelSort.Column] = [.family, .memory, .context, .released]
-        let count = width >= 1090 ? 4 : width >= 1000 ? 3 : width >= 880 ? 2 : 1
+        let count = [890, 970, 1090, 1180].prefix { width >= $0 }.count
         if let column = sortedBy?.column, columns.contains(column) {
-            return Set([column] + columns.filter { $0 != column }.prefix(count - 1))
+            return Set([column] + columns.filter { $0 != column }.prefix(max(0, count - 1)))
         }
         return Set(columns.prefix(count))
     }
@@ -56,7 +56,13 @@ struct LocalModelLine: View {
                 } else {
                     Text("—").help("Chat capability scores apply to language models.")
                 }
-            }.frame(width: 49, alignment: .leading)
+            }.frame(width: 54, alignment: .leading)
+            column(.popularity) { row in
+                Text(row.popularity?.formatted() ?? "—")
+                    .monospacedDigit().minimumScaleFactor(0.8)
+                    .accessibilityLabel("Popularity").accessibilityValue(row.popularityDetails)
+                    .help(row.popularityDetails)
+            }.frame(width: 88, alignment: .leading)
             if secondary.contains(.family) {
                 column(.family) { row in
                     Text(row.family).help(row.family)
@@ -79,11 +85,15 @@ struct LocalModelLine: View {
                 Text(row.comparison.quantization?.variant ?? "—")
                     .help(row.comparison.quantization?.name ?? "Unknown quantization")
             }.frame(width: 55, alignment: .leading)
-            Group {
-                if let row { fit(row) }
-                else { Text("This Mac").font(.caption.weight(.medium)).foregroundStyle(.secondary) }
+            // At minimum width a manually selected secondary metric takes
+            // the hardware column's place. Keep both rankings visible.
+            if width >= 890 || secondary.isEmpty {
+                Group {
+                    if let row { fit(row) }
+                    else { Text("This Mac").font(.caption.weight(.medium)).foregroundStyle(.secondary) }
+                }
+                .frame(width: 104, alignment: .leading)
             }
-            .frame(width: 104, alignment: .leading)
             if secondary.contains(.released) {
                 column(.released) { row in
                     Text(row.releaseDate ?? "—").monospacedDigit().foregroundStyle(.secondary)
@@ -291,6 +301,8 @@ private extension LocalModelSort.Column {
     var help: String {
         switch self {
         case .score: "Capability out of 100. ≈ marks an estimate. Expand a model for the tested files and hardware."
+        case .popularity: "All-time Hugging Face downloads for the source repository. Variants share one count."
+        case .download: "Download size in bytes."
         case .size: "Total model parameters. B means billion and M means million."
         case .active: "Parameters active per token, including published effective counts."
         case .quantization: "GGUF quantization method and precision, such as IQ3 or Q4_K."
