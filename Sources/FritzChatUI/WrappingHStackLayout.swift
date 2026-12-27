@@ -2,10 +2,16 @@ import SwiftUI
 
 /// Wraps subviews onto new rows and centers each one within its row.
 public struct WrappingHStackLayout: Layout {
-  private let spacing: CGFloat
+  private let horizontalSpacing: CGFloat
+  private let verticalSpacing: CGFloat
 
   public init(spacing: CGFloat) {
-    self.spacing = spacing
+    self.init(horizontalSpacing: spacing, verticalSpacing: spacing)
+  }
+
+  init(horizontalSpacing: CGFloat, verticalSpacing: CGFloat) {
+    self.horizontalSpacing = horizontalSpacing
+    self.verticalSpacing = verticalSpacing
   }
 
   public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -16,20 +22,20 @@ public struct WrappingHStackLayout: Layout {
     in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
   ) {
     let layout = arrangement(width: bounds.width, subviews: subviews)
-    for (subview, origin) in zip(subviews, layout.origins) {
+    for (subview, item) in zip(subviews, layout.items) {
       subview.place(
-        at: CGPoint(x: bounds.minX + origin.x, y: bounds.minY + origin.y),
+        at: CGPoint(x: bounds.minX + item.origin.x, y: bounds.minY + item.origin.y),
         anchor: .topLeading,
-        proposal: .unspecified
+        proposal: item.proposal
       )
     }
   }
 
   private func arrangement(width: CGFloat?, subviews: Subviews) -> (
-    size: CGSize, origins: [CGPoint]
+    size: CGSize, items: [(origin: CGPoint, proposal: ProposedViewSize)]
   ) {
     let availableWidth = width ?? .infinity
-    var origins: [CGPoint] = []
+    var items: [(origin: CGPoint, proposal: ProposedViewSize)] = []
     var x: CGFloat = 0
     var y: CGFloat = 0
     var rowHeight: CGFloat = 0
@@ -38,30 +44,37 @@ public struct WrappingHStackLayout: Layout {
     var rowStart = 0
 
     func centerRow() {
-      for index in rowStart..<origins.count {
-        origins[index].y += (rowHeight - heights[index]) / 2
+      for index in rowStart..<items.count {
+        items[index].origin.y += (rowHeight - heights[index]) / 2
       }
-      rowStart = origins.count
+      rowStart = items.count
     }
 
     for subview in subviews {
-      let size = subview.sizeThatFits(.unspecified)
+      // Move whole items to the next line. Only wrap within an item if
+      // it cannot fit on a line by itself.
+      var proposal = ProposedViewSize.unspecified
+      var size = subview.sizeThatFits(proposal)
+      if size.width > availableWidth {
+        proposal.width = availableWidth
+        size = subview.sizeThatFits(proposal)
+      }
       if x > 0, x + size.width > availableWidth {
         centerRow()
         x = 0
-        y += rowHeight + spacing
+        y += rowHeight + verticalSpacing
         rowHeight = 0
       }
-      origins.append(CGPoint(x: x, y: y))
+      items.append((CGPoint(x: x, y: y), proposal))
       heights.append(size.height)
       contentWidth = max(contentWidth, x + size.width)
-      x += size.width + spacing
+      x += size.width + horizontalSpacing
       rowHeight = max(rowHeight, size.height)
     }
     centerRow()
     return (
       CGSize(width: availableWidth.isFinite ? availableWidth : contentWidth, height: y + rowHeight),
-      origins
+      items
     )
   }
 }

@@ -124,6 +124,8 @@ public struct ModelStatusButton: View {
             .font(.callout.monospacedDigit())
             .fixedSize()
             .padding(.horizontal, 8)
+            .frame(minHeight: 36)
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Model Status")

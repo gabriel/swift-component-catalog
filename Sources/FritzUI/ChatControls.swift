@@ -2,3 +2,4 @@
 @_exported import FritzChatUI
 
 public typealias ModelsConfigurationStyle = FritzWindowStyle
+public typealias WrappingHStackLayout = FritzChatUI.WrappingHStackLayout

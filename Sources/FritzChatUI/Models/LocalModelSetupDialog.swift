@@ -75,7 +75,7 @@ public struct LocalModelSetupDialog<Destination: View, StorageAction: View, Stat
                 Text(description).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             }
             HStack(alignment: .top, spacing: 24) {
-                VStack(alignment: .leading, spacing: 5) {
+                WrappingHStackLayout(horizontalSpacing: 20, verticalSpacing: 5) {
                     Text([model.family, model.downloadSource, ByteCountFormatter.string(
                         fromByteCount: Int64(clamping: model.size), countStyle: .file
                     )].compactMap { $0 }.joined(separator: " · "))
@@ -95,7 +95,7 @@ public struct LocalModelSetupDialog<Destination: View, StorageAction: View, Stat
                             .help("These are model capabilities. App support can vary.")
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
                 if let runs = model.hardwareVerifications, !runs.isEmpty {
                     VStack(alignment: .leading, spacing: 3) {
                         ForEach(runs.indices, id: \.self) { index in
