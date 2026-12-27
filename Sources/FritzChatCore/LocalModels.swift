@@ -59,12 +59,39 @@ public struct LocalModelHardware: Sendable {
         )
     }
 
-    /// System-wide physical memory in use, including wired and compressed pages.
+    /// Keep private pages in use when budgeting for a model, even if macOS could page them out.
     package static var usedMemoryBytes: UInt64? {
         guard let (stats, pageSize) = memoryStatistics() else { return nil }
         let occupied = Int64(stats.internal_page_count) + Int64(stats.wire_count)
             + Int64(stats.compressor_page_count) - Int64(stats.purgeable_count)
         return min(UInt64(max(0, occupied)) * pageSize, ProcessInfo.processInfo.physicalMemory)
+    }
+
+    /// The toolbar shows system-wide availability, including pageable memory.
+    package struct MemoryStatus: Sendable {
+        package let totalBytes: UInt64
+        package let availableBytes: UInt64
+        package let pageableAppBytes: UInt64
+        package var freeAndCachedBytes: UInt64 { availableBytes - pageableAppBytes }
+        package var availableFraction: Double { Double(availableBytes) / Double(totalBytes) }
+
+        init(stats: vm_statistics64, pageSize: UInt64, totalBytes: UInt64) {
+            self.totalBytes = totalBytes
+            // XNU's AVAILABLE_NON_COMPRESSED_MEMORY. Mach includes speculative pages
+            // in free_count, and the active/inactive queues already include caches.
+            let pages = UInt64(stats.free_count) + UInt64(stats.active_count) + UInt64(stats.inactive_count)
+            availableBytes = min(totalBytes, pages * pageSize)
+
+            // Only nonpurgeable anonymous pages may need compression or swap.
+            let privatePages = max(0, Int64(stats.internal_page_count) - Int64(stats.purgeable_count))
+            pageableAppBytes = min(availableBytes, UInt64(privatePages) * pageSize)
+        }
+    }
+
+    package static var memoryStatus: MemoryStatus? {
+        let total = ProcessInfo.processInfo.physicalMemory
+        guard total > 0, let (stats, pageSize) = memoryStatistics(), pageSize > 0 else { return nil }
+        return MemoryStatus(stats: stats, pageSize: pageSize, totalBytes: total)
     }
 
     private static func memoryStatistics() -> (vm_statistics64, UInt64)? {
