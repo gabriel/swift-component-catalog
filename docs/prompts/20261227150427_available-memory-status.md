@@ -13,3 +13,7 @@ The screenshot shows the toolbar percentage, tooltip and Model Status popover on
 ## Verification after aligning with the Fritz dependency
 
 > Recheck Swift Component Catalog PR #8 on the updated head that incorporates a commit compatible with Fritz’s current dependency. Monitor every automatic job until complete and report the final SHA, checks and run URL. Continue to coordinate before edits, and do not merge, launch apps or run tests locally.
+
+## Idle popover coverage
+
+> Monitor the newest head of Swift Component Catalog PR #8 after adding the idle memory popover to the gallery. Verify the macOS build and staging checks through completion. Report the final SHA, results and run URL. Coordinate with me before any fixes. Do not merge, launch apps or run tests locally.
