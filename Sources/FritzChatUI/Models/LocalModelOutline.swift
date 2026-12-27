@@ -30,7 +30,6 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
         outline.autoresizingMask = [.width]
         outline.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         outline.autoresizesOutlineColumn = false
-        outline.indentationPerLevel = 0
         outline.usesAutomaticRowHeights = true
         outline.rowHeight = 26
         let column = NSTableColumn(identifier: .init("model"))

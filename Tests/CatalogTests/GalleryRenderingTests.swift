@@ -42,10 +42,46 @@ import XCTest
                                  name: inline ? "threads" : "workspace", title: nil, scheme: scheme, width: 1024)
             }
             for location in ModelsLocation.allCases {
-                try await render(ModelsCatalogView(store: samples.models, runtime: samples.models, location: location),
-                                 name: "models-\(location.rawValue)", title: location.title, scheme: scheme, width: 1024)
+                let catalog = ModelsCatalogView(store: samples.models, runtime: samples.models, location: location)
+                let name = "models-\(location.rawValue)"
+                let appearance = scheme == .dark ? "dark" : "light"
+                try await withPanel(catalog, name: name, title: location.title, scheme: scheme,
+                                    width: 1024, height: 700) { window in
+                    try await verify(window, label: "\(name)-\(appearance)")
+                    guard location == .local else { return }
+                    window.setContentSize(NSSize(width: 860, height: 600))
+                    window.layoutIfNeeded()
+                    try await expandLocalModel(in: window)
+                    try await verify(window, label: "\(name)-expanded-\(appearance)")
+                }
             }
         }
+    }
+
+    private func expandLocalModel(in window: NSWindow) async throws {
+        func findOutline(in view: NSView) -> NSOutlineView? {
+            if let outline = view as? NSOutlineView { return outline }
+            for child in view.subviews {
+                if let outline = findOutline(in: child) { return outline }
+            }
+            return nil
+        }
+        let outline = try XCTUnwrap(findOutline(in: XCTUnwrap(window.contentView)))
+        let row = try XCTUnwrap((0..<outline.numberOfRows).first { !outline.frameOfOutlineCell(atRow: $0).isEmpty })
+        let summary = try XCTUnwrap(outline.view(atColumn: 0, row: row, makeIfNecessary: true))
+        let marker = outline.frameOfOutlineCell(atRow: row)
+        let label = outline.convert(summary.bounds, from: summary)
+        XCTAssertFalse(marker.intersects(label), "Disclosure \(marker) overlaps model content \(label)")
+        window.makeFirstResponder(outline)
+        outline.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        let deadline = ContinuousClock.now + .seconds(3)
+        repeat {
+            try await Task.sleep(for: .milliseconds(20))
+            window.layoutIfNeeded()
+            if outline.isItemExpanded(outline.item(atRow: row)),
+               outline.rect(ofRow: row + 1).height > outline.rect(ofRow: row).height { return }
+        } while ContinuousClock.now < deadline
+        XCTFail("Expected an inline setup row below the selected model")
     }
 
     func testConversationRestoresOlderRowAndReturnsToLatest() async throws {
