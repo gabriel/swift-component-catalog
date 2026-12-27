@@ -12,13 +12,14 @@ final class LocalModelResultsTests: XCTestCase {
                      installed: Bool = false, running: Bool = false, capabilities: [String] = [],
                      category: AIModelCategory = .llm, state: LocalModelInstallState? = nil,
                      weights: UInt64? = nil, cache: UInt64? = nil, specs: [String: Any]? = nil,
-                     quantization: String? = nil) throws -> LocalModelRow {
+                     quantization: String? = nil, sha256: String? = nil) throws -> LocalModelRow {
         var properties: [String: Any] = [
             "id": id, "name": id, "family": family ?? id, "size": memory * 1_000_000_000,
             "memory_gb": memory, "category": category.rawValue, "archived": archived,
             "license_url": "https://example.com/license", "capabilities": capabilities,
         ]
         if let specs { properties["model_specs"] = specs }
+        if let sha256 { properties["sha256"] = sha256 }
         if let quantization { properties["quantization"] = quantization }
         if let weights { properties["size"] = weights }
         if let cache {
@@ -70,6 +71,52 @@ final class LocalModelResultsTests: XCTestCase {
         let lowest = LocalModelResults(input, hardware: mac, sort: [.init(column: .score)])
         XCTAssertEqual(lowest.rows.map(\.id), result.rows.reversed().map(\.id))
         XCTAssertEqual(LocalModelResults(input, hardware: mac, runnable: true).rows.first?.id, untested.id)
+    }
+
+    func testConsumerResultsUseFileIdentityAndQualityIndependentlyOfThroughput() throws {
+        let digest = String(repeating: "a", count: 64)
+        func evidence(_ scores: [Double], exact: Bool = true, speed: Double = 35,
+                      edition: String = "v2-js0.3-2026-12-27-r2") -> [String: Any] {
+            let runs = scores.map { score in
+                ["file": "sample.gguf", "hardware": "Mac mini", "tested": "2026-12-23",
+                 "score": score, "tokens_per_second": speed] as [String: Any]
+            }
+            var source: [String: Any] = ["edition": edition, "measurements": runs]
+            if exact { source["file_sha256"] = digest }
+            return ["kingy": source, "base_eci": ["model": "Sample", "score": 140, "as_of": "2026-12-27"] as [String: Any]]
+        }
+
+        let measured = evidence([69.8, 73.8, 66.1])
+        let direct = try row("Direct", passed: 0, specs: measured, sha256: digest)
+        let fast = try row("Faster", passed: 3, specs: evidence([69.7], speed: 100), sha256: digest)
+        let same = try row("Same", specs: evidence([69.8], speed: 2), sha256: digest)
+        XCTAssertEqual(direct.score?.points, 69.8)
+        XCTAssertEqual(direct.score?.points, same.score?.points)
+        XCTAssertEqual(direct.score?.isEstimate, false)
+        XCTAssertFalse(try XCTUnwrap(direct.score).label.hasPrefix("≈"))
+        XCTAssertTrue(try XCTUnwrap(direct.score).explanation.contains("this file"))
+        XCTAssertEqual(LocalModelResults([fast, direct], hardware: mac).rows.first?.id, direct.id)
+
+        let proxy = evidence([96.5, 95.7], exact: false)
+        let good = try row("Three", passed: 3, specs: proxy)
+        let poor = try row("Zero", passed: 0, specs: proxy)
+        let untested = try row("None", specs: proxy)
+        XCTAssertEqual(good.score?.points, 97.3)
+        XCTAssertEqual(poor.score?.points, 67.3)
+        XCTAssertEqual(untested.score?.points, 96.1)
+        XCTAssertTrue(try XCTUnwrap(good.score).label.hasPrefix("≈"))
+        XCTAssertTrue(try XCTUnwrap(good.score).explanation.contains("other builds"))
+
+        let stale = try row("Stale", specs: measured, sha256: String(repeating: "b", count: 64))
+        XCTAssertNil(stale.score?.benchmark)
+        XCTAssertEqual(stale.score?.points, 80)
+        XCTAssertNil(try row("Missing hash", specs: measured).score?.benchmark)
+        for invalid in [evidence([]), evidence([101]), evidence([50], edition: "future")] {
+            let score = try XCTUnwrap(row("Unsupported", specs: invalid, sha256: digest).score)
+            XCTAssertNil(score.benchmark)
+            XCTAssertTrue(score.isEstimate)
+            XCTAssertEqual(score.points, 80)
+        }
     }
 
     func testMissingMetadataAndQuantizationLabelsSortNaturally() throws {

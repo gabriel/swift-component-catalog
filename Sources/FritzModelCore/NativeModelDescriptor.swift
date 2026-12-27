@@ -86,6 +86,7 @@ public struct NativeModelDescriptor: LocalModelMetadata, Decodable, Identifiable
     public let modelSpecs: LocalModelSpecs?
     public let quantization: String?
     public let modelFilename: String?
+    public let modelSHA256: String?
     public let kvCacheEstimate: KVCacheEstimate?
     public let runtimeVerified: Bool?
     private let evaluation: LocalModelEvaluation?
@@ -187,6 +188,7 @@ public struct NativeModelDescriptor: LocalModelMetadata, Decodable, Identifiable
         modelSpecs = nil
         quantization = nil
         modelFilename = nil
+        modelSHA256 = nil
         kvCacheEstimate = nil
         runtimeVerified = nil
         evaluation = nil
@@ -214,6 +216,7 @@ public struct NativeModelDescriptor: LocalModelMetadata, Decodable, Identifiable
         case modelSpecs = "model_specs"
         case quantization
         case modelFilename = "file"
+        case modelSHA256 = "sha256"
         case kvCacheEstimate = "kv_cache_estimate"
         case runtimeVerified = "runtime_verified"
         case evaluation = "local_evaluation"

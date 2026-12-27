@@ -51,4 +51,5 @@ jobs:
           test -f "$app/Contents/Resources/textual_Textual.bundle/Contents/Resources/prism-bundle.js"
           test -f "$app/Contents/Resources/Licenses/Bonsplit.txt"
           test -f "$app/Contents/Resources/Licenses/Epoch-AI.txt"
+          test -f "$app/Contents/Resources/Licenses/Kingy-AI.txt"
           git diff --exit-code -- Package.resolved

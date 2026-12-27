@@ -244,6 +244,7 @@ public protocol LocalModelMetadata: Sendable {
     var modelSpecs: LocalModelSpecs? { get }
     var quantization: String? { get }
     var modelFilename: String? { get }
+    var modelSHA256: String? { get }
     var size: UInt64 { get }
     var residentWeightBytes: UInt64 { get }
     var memoryGB: Int { get }
@@ -265,8 +266,9 @@ public extension LocalModelMetadata {
     var modelSpecs: LocalModelSpecs? { nil }
     var quantization: String? { nil }
     var modelFilename: String? { nil }
+    var modelSHA256: String? { nil }
     var comparison: LocalModelComparison {
-        LocalModelComparison(name: name, file: modelFilename, specs: modelSpecs,
+        LocalModelComparison(name: name, file: modelFilename, sha256: modelSHA256, specs: modelSpecs,
                              quantization: quantization, evaluation: localEvaluation)
     }
     var isArchived: Bool { false }

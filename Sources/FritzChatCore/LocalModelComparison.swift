@@ -36,36 +36,69 @@ public struct LocalModelComparison: Sendable {
         }
     }
 
-    /// A browsing estimate, independent of this Mac's speed and memory.
-    /// ECI is a reference for an upstream model, not a GGUF benchmark.
+    /// Each configuration covers nine jobs, repeated three times. Throughput
+    /// describes that configuration and never participates in the ranking.
+    public struct Benchmark: Sendable {
+        public let source: LocalModelSpecs.KingyBenchmark
+        public let isExact: Bool
+        public let median: Double
+
+        fileprivate init?(_ data: LocalModelSpecs.KingyBenchmark?, sha256: String?) {
+            guard let data, data.edition.hasPrefix("v2-js0.3-"),
+                  !data.measurements.isEmpty,
+                  data.measurements.allSatisfy({ (0...100).contains($0.score) }) else { return nil }
+            if let digest = data.fileSHA256 {
+                // Discard stale file evidence. A different build must be an
+                // explicit comparison in the catalog, never a failed match.
+                guard digest.count == 64, digest.allSatisfy(\.isHexDigit), digest == sha256 else { return nil }
+            }
+            source = data
+            isExact = data.fileSHA256 != nil
+            let scores = data.measurements.map(\.score).sorted()
+            median = (scores[(scores.count - 1) / 2] + scores[scores.count / 2]) / 2
+        }
+    }
+
     public struct Score: Sendable {
-        public let points: Int
+        public let points: Double
+        public let benchmark: Benchmark?
         public let reference: LocalModelSpecs.BaseECI?
         public let checks: Int?
         public let parametersB: Double?
+        public var isEstimate: Bool { benchmark?.isExact != true }
 
-        fileprivate init(reference: LocalModelSpecs.BaseECI?, checks: Int?, parametersB: Double?) {
-            self.reference = reference
+        fileprivate init(specs: LocalModelSpecs?, sha256: String?, checks: Int?, parametersB: Double?) {
+            benchmark = Benchmark(specs?.kingy, sha256: sha256)
+            reference = specs?.baseECI
             self.checks = checks
             self.parametersB = parametersB
 
-            // Map ECI 60...160 to 0...100. In the absence of a match, use a
-            // deliberately narrow size estimate, 50 at 4B and 5 per doubling.
+            if let benchmark, benchmark.isExact {
+                // Report the measured median directly, without blending in
+                // the smaller, separate set of three conversation checks.
+                points = (benchmark.median * 10).rounded() / 10
+                return
+            }
+
+            // Prefer other builds of this release, then its upstream ECI
+            // mapped from 60...160. Size alone is a weak signal.
             let baseline: Double
-            if let reference {
+            if let benchmark {
+                baseline = benchmark.median
+            } else if let reference {
                 baseline = min(100, max(0, reference.score - 60))
             } else if let parametersB {
                 baseline = min(70, max(25, 50 + 5 * log2(parametersB / 4)))
             } else {
                 baseline = 50
             }
-            // Only a known per-file result gets a vote. Missing is not zero.
+            // Missing checks are different from a measured zero.
             let value = checks.map { 0.7 * baseline + 10 * Double($0) } ?? baseline
-            points = Int(value.rounded())
+            points = benchmark == nil ? value.rounded() : (value * 10).rounded() / 10
         }
     }
 
-    public init(name: String, file: String? = nil, specs: LocalModelSpecs? = nil,
+    public init(name: String, file: String? = nil, sha256: String? = nil, specs: LocalModelSpecs? = nil,
                 quantization: String? = nil, evaluation: LocalModelEvaluation? = nil) {
         let labels = [name, file].compactMap { $0 }
         let total = Self.validSize(specs?.parametersB)
@@ -76,7 +109,7 @@ public struct LocalModelComparison: Sendable {
         activeParametersB = active ?? (total == nil || total == parsed?.total ? parsed?.active : nil)
         self.quantization = quantization.flatMap { $0.isEmpty ? nil : Quantization($0) }
             ?? labels.lazy.compactMap(Quantization.parse).first
-        score = Score(reference: specs?.baseECI, checks: evaluation?.chatChecksPassed, parametersB: parametersB)
+        score = Score(specs: specs, sha256: sha256, checks: evaluation?.chatChecksPassed, parametersB: parametersB)
     }
 
     private static func validSize(_ size: Double?) -> Double? {

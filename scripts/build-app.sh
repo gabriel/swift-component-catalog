@@ -25,6 +25,7 @@ done
 cp LICENSE "$resources/Licenses/swift-component-catalog.txt"
 cp Packages/Bonsplit/LICENSE "$resources/Licenses/Bonsplit.txt"
 cp .build/checkouts/model-catalog/Epoch-AI.txt "$resources/Licenses/"
+cp .build/checkouts/model-catalog/Kingy-AI.txt "$resources/Licenses/"
 for dependency in model-catalog swift-concurrency-extras swift-forms-ui swift-settings-ui swiftui-math textual; do
     cp ".build/checkouts/$dependency/LICENSE" "$resources/Licenses/$dependency.txt"
 done

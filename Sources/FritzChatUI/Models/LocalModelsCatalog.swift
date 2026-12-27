@@ -246,7 +246,7 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
                             Text(row.detailMetrics).font(.caption).foregroundStyle(.secondary)
                         }
                         if let score = row.score {
-                            Text(score.explanation).font(.callout).foregroundStyle(.secondary)
+                            LocalModelScoreDetails(score: score)
                         }
                     }
                     details(id)
@@ -289,7 +289,7 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
                 else { localSortData = try? JSONEncoder().encode([LocalModelSort]()) }
             }
             .fixedSize()
-            .help("Score estimates capability. For This Mac favors models that fit and passed chat checks.")
+            .help("Score ranks capability. For This Mac favors models that fit and passed chat checks.")
             familyFilter
             ModelPickerFilterButton(title: "Runnable", isSelected: runnableOnly) { runnableOnly.toggle() }
                 .disabled(!allowsDownloadFilters)

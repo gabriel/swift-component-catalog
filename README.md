@@ -24,7 +24,7 @@ The examples use synthetic conversations, an in-memory model store and simulated
 
 ## Compare local models
 
-Local Models opens with the highest estimated chat **Score** first. Expand a row to see its evidence. A matching [Epoch AI ECI](https://epoch.ai/eci) describes the upstream model. The ≈ mark flags a baseline derived from parameter count or a neutral starting value when size is unknown. Three recorded chat checks on the specific download contribute 30% when present. Choose **For This Mac** to prioritize hardware fit and verified chat instead.
+Local Models opens with the highest **Score** first. Expand a row to compare the tested files, hardware, quality and speed. Exact GGUF matches use the median quality from [Kingy AI’s Local AI Scoreboard](https://kingy.ai/local-ai-scoreboard/). The ≈ mark identifies estimates based on other builds of the same release, the upstream [Epoch AI ECI](https://epoch.ai/eci), size or a neutral starting value. For estimates, recorded chat checks on this file contribute 30% when present. Throughput stays separate. Choose **For This Mac** to prioritize hardware fit and verified chat.
 
 Select **Families** to collapse groups and **Show Only** to compare one family, even if it is collapsed. The family menu works in either layout. Return to **All Families** to restore the grouped view. Sort by version, total or active parameters, quantization or variant using the column headers or the sort menu. The catalog remembers the layout, sort direction and collapsed families.
 

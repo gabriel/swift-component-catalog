@@ -290,7 +290,7 @@ struct LocalModelLine: View {
 private extension LocalModelSort.Column {
     var help: String {
         switch self {
-        case .score: "Estimated chat capability out of 100. ≈ means there is no matching Epoch AI base score. Expand a model for its evidence."
+        case .score: "Capability out of 100. ≈ marks an estimate. Expand a model for the tested files and hardware."
         case .size: "Total model parameters. B means billion and M means million."
         case .active: "Parameters active per token, including published effective counts."
         case .quantization: "GGUF quantization method and precision, such as IQ3 or Q4_K."
@@ -301,18 +301,58 @@ private extension LocalModelSort.Column {
 }
 
 extension LocalModelComparison.Score {
-    var label: String { reference == nil ? "≈\(points)" : String(points) }
+    var label: String { (isEstimate ? "≈" : "") + points.formatted() }
 
     var explanation: String {
         let basis: String
-        if let reference {
+        if let benchmark {
+            if benchmark.isExact {
+                let source = benchmark.source.measurements.count == 1 ? "result" : "median"
+                return "Score \(label)/100 · Kingy AI \(source) for this file"
+            }
+            let median = benchmark.median.formatted(.number.precision(.fractionLength(0...1)))
+            basis = "Kingy AI median \(median) for other builds of this model"
+        } else if let reference {
             basis = "Epoch AI ECI \(reference.score.formatted()) for \(reference.model) before quantization (\(reference.asOf))"
         } else if parametersB != nil {
-            basis = "Size estimate without a matching base benchmark"
+            basis = "Size estimate without a matching benchmark"
         } else {
-            basis = "Neutral starting value of 50 without a known size or base benchmark"
+            basis = "Neutral starting value of 50 without a known size or benchmark"
         }
         let local = checks.map { "\($0)/3 chat checks on this file (30% of score)" } ?? "No local chat checks"
-        return "Estimated score \(points)/100 · \(basis) · \(local)"
+        return "Estimated score \(points.formatted())/100 · \(basis) · \(local)"
+    }
+}
+
+struct LocalModelScoreDetails: View {
+    let score: LocalModelComparison.Score
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(score.explanation).foregroundStyle(.secondary)
+                if let benchmark = score.benchmark {
+                    Link("Scoreboard", destination: URL(string: "https://kingy.ai/local-ai-scoreboard/")!)
+                        .help("Kingy AI · Nine tasks run three times each · \(benchmark.source.edition)")
+                }
+            }
+            if let source = score.benchmark?.source {
+                Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 3) {
+                    ForEach(source.measurements.indices, id: \.self) { index in
+                        let run = source.measurements[index]
+                        GridRow {
+                            Text("\(run.score.formatted())/100")
+                            Text("\(run.tokensPerSecond.formatted()) tokens/s")
+                            Text(run.hardware)
+                            Text(run.file).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .help("\(run.file) · llama.cpp · \(run.tested)")
+                    }
+                }
+                .font(.caption).monospacedDigit()
+            }
+        }
+        .font(.callout)
     }
 }
