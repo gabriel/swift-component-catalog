@@ -61,6 +61,37 @@ import XCTest
         }
     }
 
+    func testIdleModelStatusAnnouncesAvailabilityAndOpensTheMemoryBreakdown() async throws {
+        let status = ModelStatusButton(models: [], chatModel: nil, openLocalModels: {}, additionalActions: [
+            .init("Remote Models", systemImage: "cloud") {},
+            .init("Orchestration", systemImage: OrchestrationButton.systemImage) {},
+        ]) { _ in XCTFail("No model is running") }
+        for scheme in [ColorScheme.light, .dark] {
+            let appearance = scheme == .dark ? "dark" : "light"
+            try await withPanel(status, name: "model-status", title: "Model Status", scheme: scheme,
+                                width: 360, height: 88) { window in
+                try await verify(window, label: "model-status-\(appearance)")
+                // Press the actual SwiftUI button in this panel without posting a global mouse event.
+                let rect = window.contentLayoutRect
+                let center = window.convertPoint(toScreen: NSPoint(x: rect.midX, y: rect.midY))
+                let hit = window.contentView?.accessibilityHitTest(center)
+                let button = try XCTUnwrap(hit as? any NSAccessibilityProtocol, String(describing: hit))
+                XCTAssertEqual(button.accessibilityRole(), .button)
+                let value = try XCTUnwrap(button.accessibilityValue() as? String)
+                XCTAssertTrue(value.contains("% available") && value.contains("pageable"), value)
+                XCTAssertTrue(button.accessibilityPerformPress())
+
+                let deadline = ContinuousClock.now + .seconds(3)
+                while window.childWindows?.contains(where: \.isVisible) != true, ContinuousClock.now < deadline {
+                    try await Task.sleep(for: .milliseconds(20))
+                }
+                let popover = try XCTUnwrap(window.childWindows?.first(where: \.isVisible))
+                try await Task.sleep(for: .milliseconds(200))
+                try await verify(popover, label: "model-status-popover-\(appearance)")
+            }
+        }
+    }
+
     // Hold each state for capture. The in-memory inventory otherwise finishes
     // checking while AppKit is still fitting the new row.
     private func renderInlineSetup(models: SampleModels, scheme: ColorScheme) async throws {
