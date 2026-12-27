@@ -88,13 +88,7 @@ import XCTest
             try await Task.sleep(for: .milliseconds(15))
         } while ContinuousClock.now < deadline
         let outline = view as? NSOutlineView
-        let state = outline.map { outline in
-            let row = outline.selectedRow + 1
-            let summary = "Rows \(outline.numberOfRows), selection \(outline.selectedRow), bounds \(outline.visibleRect)"
-            guard row > 0, row < outline.numberOfRows,
-                  let cell = outline.view(atColumn: 0, row: row, makeIfNecessary: false) else { return summary }
-            return summary + ", detail \(outline.frameOfCell(atColumn: 0, row: row)), cell \(cell.bounds), fitting \(cell.fittingSize)"
-        }
+        let state = outline.map { "Rows \($0.numberOfRows), selection \($0.selectedRow), bounds \($0.visibleRect)" }
         XCTAssertTrue(condition(), state ?? "Catalog did not finish loading", file: file, line: line)
     }
 
@@ -155,39 +149,25 @@ import XCTest
             try await self.wait(in: outline) {
                 catalog.lastSetup != nil && outline.numberOfRows == 4 && outline.rect(ofRow: 1).height >= catalog.detailHeight
             }
-            let cell = try XCTUnwrap(outline.view(atColumn: 0, row: 1, makeIfNecessary: false))
-            // Crossing a threshold can happen mid-animation. Finish each height
-            // change before asking AppKit to measure the next layout.
-            @MainActor func detailHasSettled() -> Bool {
-                abs(outline.frameOfCell(atColumn: 0, row: 1).height - cell.fittingSize.height) < 1
-            }
             let session = try XCTUnwrap(catalog.lastSetup)
             catalog.lastSetup = nil
             // A background inventory check changes the setup controls alone.
             // It does not publish transfer progress to the catalog.
             catalog.detailHeight = 160
-            try await self.wait(in: outline) {
-                catalog.lastSetup != nil && outline.rect(ofRow: 1).height >= 160 && detailHasSettled()
-            }
+            try await self.wait(in: outline) { catalog.lastSetup != nil && outline.rect(ofRow: 1).height >= 160 }
             XCTAssertEqual(catalog.lastSetup, session)
             catalog.lastSetup = nil
             catalog.rows[0] = Catalog.row(1, downloaded: 42)
             catalog.detailHeight = 92
-            try await self.wait(in: outline) {
-                catalog.lastSetup != nil && outline.rect(ofRow: 1).height < 160 && detailHasSettled()
-            }
+            try await self.wait(in: outline) { catalog.lastSetup != nil && outline.rect(ofRow: 1).height < 160 }
             XCTAssertEqual(catalog.lastSetup, session)
             XCTAssertEqual(catalog.selection, "1")
 
             let window = try XCTUnwrap(outline.window)
             window.setContentSize(.init(width: 1100, height: 400))
-            try await self.wait(in: outline) {
-                outline.rect(ofRow: 1).height < catalog.detailHeight && detailHasSettled()
-            }
+            try await self.wait(in: outline) { outline.rect(ofRow: 1).height < catalog.detailHeight }
             window.setContentSize(.init(width: 860, height: 400))
-            try await self.wait(in: outline) {
-                outline.rect(ofRow: 1).height >= catalog.detailHeight && detailHasSettled()
-            }
+            try await self.wait(in: outline) { outline.rect(ofRow: 1).height >= catalog.detailHeight }
             XCTAssertEqual(catalog.selection, "1")
 
             catalog.rows.removeFirst()

@@ -41,6 +41,7 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
     @State private var query = ""
     @State private var catalogCurrent = false
     @State private var refreshError: String?
+    @State private var detailSize: (id: String, height: CGFloat)?
     @State private var lineInsets = EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16)
     @State private var showingArchive = false
     @State private var requiredCapabilities: Set<String> = []
@@ -193,7 +194,8 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
     }
 
     private func list(_ results: LocalModelResults, sort: LocalModelSort?) -> some View {
-        LocalModelOutline(groups: results.groups, selection: $selection, lineInsets: $lineInsets) { item in
+        LocalModelOutline(groups: results.groups, selection: $selection, lineInsets: $lineInsets,
+                          detailHeight: detailSize?.id == selection ? detailSize?.height : nil) { item in
             switch item {
             case let .heading(id, title, count):
                 HStack(spacing: 6) {
@@ -212,8 +214,13 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
             case .details(let id):
                 details(id)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.trailing, 6).padding(.vertical, 8)
+                    .fixedSize(horizontal: false, vertical: true)
+                    // The hosting view's unconstrained ideal size misses wrapped lines.
+                    // Report the padded height at the width AppKit actually gave us.
+                    .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { height in
+                        if height > 0, selection == id { detailSize = (id, height) }
+                    }
                     .id(id)
             }
         }
