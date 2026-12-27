@@ -9,3 +9,7 @@ The screenshot shows the toolbar percentage, tooltip and Model Status popover on
 ## Delegated monitoring
 
 > Monitor the ready PR for gabriel/swift-component-catalog branch codex/available-memory-status in /var/folders/2n/0y07sgr52bb6t7db7wpl93mh0000gn/T/fritz-memory.E07PpBA0/swift-component-catalog. Follow its automatic build through completion. Diagnose and fix change-related failures on this branch, commit and push any needed fixes and monitor each updated head. Coordinate with me before editing so Fritz can pin the correct revision. Do not merge, launch apps or run tests locally. Report the final SHA, PR URL, checks, run URL and any blocker.
+
+## Verification after aligning with the Fritz dependency
+
+> Recheck Swift Component Catalog PR #8 on the updated head that incorporates a commit compatible with Fritz’s current dependency. Monitor every automatic job until complete and report the final SHA, checks and run URL. Continue to coordinate before edits, and do not merge, launch apps or run tests locally.
