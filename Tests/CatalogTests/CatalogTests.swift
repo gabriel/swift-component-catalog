@@ -18,6 +18,8 @@ import XCTest
         let panes = tabs.split.allPaneIds
         XCTAssertEqual(panes.count, 2)
         XCTAssertEqual(panes.compactMap { tabs.split.selectedTab(inPane: $0)?.title }, ["Saturday", "Sunday"])
+        tabs.split.setContainerFrame(CGRect(x: 0, y: 0, width: 800, height: 480))
+        XCTAssertEqual(tabs.split.layoutSnapshot().panes.map(\.frame.width), [400, 400])
     }
 
     func testLoadingProvidersKeepsSavedRowsWhileDiscoveryIsPending() {

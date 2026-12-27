@@ -121,6 +121,8 @@ controller.splitPane(orientation: .horizontal, withTab: Tab(title: "New", icon: 
 controller.closePane(paneId)
 ```
 
+Splits created before the container is measured start with equal panes. Splits added to a visible layout animate into place.
+
 **Note:** By default, `splitPane()` creates an empty pane. You have full control over when and how to add tabs. Use the `didSplitPane` delegate callback to create a tab in the new pane if you want automatic tab creation.
 
 #### Focus Management

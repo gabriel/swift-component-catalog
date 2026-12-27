@@ -84,13 +84,15 @@ final class SplitViewController {
                     newPane = PaneState(tabs: [])
                 }
 
-                // Start with divider at the edge so there's no flash before animation
+                // Build the initial layout at its final size. Only a split added
+                // to an already measured container has a visible starting pane.
+                let animate = !containerFrame.isEmpty
                 let splitState = SplitState(
                     orientation: orientation,
                     first: .pane(paneState),
                     second: .pane(newPane),
-                    dividerPosition: 1.0,  // Start at edge (will animate to 0.5)
-                    animationOrigin: .fromSecond  // New pane slides in from right/bottom
+                    dividerPosition: animate ? 1.0 : 0.5,
+                    animationOrigin: animate ? .fromSecond : nil
                 )
 
                 // Focus the new pane

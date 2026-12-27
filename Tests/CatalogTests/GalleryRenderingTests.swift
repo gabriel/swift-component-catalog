@@ -13,8 +13,7 @@ import XCTest
         for scheme in [ColorScheme.light, .dark] {
             for example in Example.allCases {
                 try await render(ExampleView(example: example, samples: samples),
-                                 name: example.rawValue, title: example.info.title, scheme: scheme,
-                                 showsSplitPanes: example == .tabs)
+                                 name: example.rawValue, title: example.info.title, scheme: scheme)
             }
             try await render(ListsExample(showTable: true), name: "table", title: "Lists & Tables", scheme: scheme)
             let providers = SampleModels()
@@ -30,7 +29,7 @@ import XCTest
                 name: "browser", title: nil, scheme: scheme, width: 1120, height: 780)
             try await render(CatalogBrowser(selection: .constant(.tabs), search: "Bonsplit", showInspector: true)
                 .environment(samples).fritzWindowBackground(resizable: true),
-                name: "inspector", title: nil, scheme: scheme, width: 1240, height: 780, showsSplitPanes: true)
+                name: "inspector", title: nil, scheme: scheme, width: 1240, height: 780)
             try await render(CatalogBrowser(selection: .constant(.conversation), search: "No matching component")
                 .environment(samples).fritzWindowBackground(resizable: true),
                 name: "search-empty", title: nil, scheme: scheme, width: 940, height: 640)
@@ -146,35 +145,9 @@ import XCTest
     }
 
     private func render<V: View>(_ view: V, name: String, title: String?, scheme: ColorScheme,
-                                 width: Int = 840, height: Int = 700, showsSplitPanes: Bool = false) async throws {
+                                 width: Int = 840, height: Int = 700) async throws {
         try await withPanel(view, name: name, title: title, scheme: scheme, width: width, height: height) { window in
-            if showsSplitPanes {
-                try await requireVisiblePanes(in: window)
-            }
             try await verify(window, label: "\(name)-\(scheme == .dark ? "dark" : "light")")
-        }
-    }
-
-    // Bonsplit creates the second pane offscreen and animates the divider into place.
-    // The controller already has two tabs while only one is visible in the window.
-    private func requireVisiblePanes(in window: NSWindow) async throws {
-        func hasVisiblePanes(_ view: NSView) -> Bool {
-            if let split = view as? NSSplitView, split.isVertical, split.arrangedSubviews.count == 2,
-               split.bounds.width > 0, split.arrangedSubviews.allSatisfy({
-                   !$0.isHidden && $0.visibleRect.width >= split.bounds.width * 0.4
-               }) {
-                return true
-            }
-            return view.subviews.contains { hasVisiblePanes($0) }
-        }
-
-        let content = try XCTUnwrap(window.contentView)
-        let deadline = ContinuousClock.now + .seconds(3)
-        while !hasVisiblePanes(content) {
-            guard ContinuousClock.now < deadline else {
-                return XCTFail("The split example did not show both panes")
-            }
-            try await Task.sleep(for: .milliseconds(25))
         }
     }
 

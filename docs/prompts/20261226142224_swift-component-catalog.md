@@ -41,3 +41,7 @@
 ## Preserve the shared sidebar and window style from Fritz #411
 
 > Monitor the latest head of gabriel/swift-component-catalog PR #1 after carrying over the shared window and sidebar API from merged Fritz #411. Verify every job through completion and report the head SHA, CI URL and any blockers. Keep the original instructions in effect.
+
+## Verify the initial split layout
+
+> Monitor the newest head of gabriel/swift-component-catalog PR #1 after the initial split layout fix. Confirm all jobs through completion and report the head SHA and CI URL. Keep the original instructions in effect.
