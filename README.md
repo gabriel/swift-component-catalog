@@ -1,6 +1,6 @@
 # Swift Component Catalog
 
-Native macOS SwiftUI components used by [Fritz](https://github.com/gabriel/fritz) and [Hancho](https://github.com/gabriel/hancho). The **Component Catalog** app uses the same controls that ship in the two apps.
+Native macOS SwiftUI components used by [Fritz](https://github.com/gabriel/fritz) and [Hancho](https://github.com/gabriel/hancho). The **Component Catalog** app demonstrates the shared controls in 27 interactive examples.
 
 ## Explore the components
 
@@ -21,6 +21,16 @@ mise dev-open
 - Open **Model Catalogs** for the full Local Models and Remote Models windows. **Setup & Downloads** includes simulated progress, cancellation, and failure. **Settings** (⌘,) presents the storage and update controls.
 
 The examples use synthetic conversations, an in-memory model store and simulated integration and update services. They do not open provider connections, download weights, save API keys, move model files, or start a model process. Use sample values. Native preferences such as table layout can persist in the catalog’s own defaults. Explicit links, file panels, and copy actions use macOS as usual.
+
+## Example source
+
+| Section | SwiftUI examples |
+| --- | --- |
+| Chat | [Conversation, composer, mentions, message usage, activity and Markdown](Sources/ComponentCatalog/ChatExamples.swift) |
+| Workspace | [Projects, chat history, setup, tabs and split panes](Sources/ComponentCatalog/WorkspaceExamples.swift) and [inline threads](Sources/ComponentCatalog/SampleThreads.swift) |
+| Controls | [Buttons, menus, dialogs, search, wrapping, lists and tables](Sources/ComponentCatalog/ControlExamples.swift) |
+| Models | [Model and provider pickers](Sources/ComponentCatalog/PickerExamples.swift), [connection fields, provider setup, model catalogs, downloads, import, storage, sessions and Ollama](Sources/ComponentCatalog/ModelExamples.swift) |
+| Settings | [Connected apps, services, MCP, remote access, WhatsApp and updates](Sources/ComponentCatalog/SettingsExamples.swift) |
 
 ## Use the libraries
 
