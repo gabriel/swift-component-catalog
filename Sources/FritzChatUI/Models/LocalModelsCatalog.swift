@@ -41,6 +41,7 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
     @State private var query = ""
     @State private var catalogCurrent = false
     @State private var refreshError: String?
+    @State private var detailSize: (id: String, height: CGFloat)?
     @State private var lineInsets = EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16)
     @State private var showingArchive = false
     @State private var requiredCapabilities: Set<String> = []
@@ -193,7 +194,8 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
     }
 
     private func list(_ results: LocalModelResults, sort: LocalModelSort?) -> some View {
-        LocalModelOutline(groups: results.groups, selection: $selection, lineInsets: $lineInsets) { item in
+        LocalModelOutline(groups: results.groups, selection: $selection, lineInsets: $lineInsets,
+                          detailHeight: detailSize?.id == selection ? detailSize?.height : nil) { item in
             switch item {
             case let .heading(id, title, count):
                 HStack(spacing: 6) {
@@ -211,26 +213,16 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
                 modelRow(row, sort: sort).id(row.id)
             case .details(let id):
                 details(id)
-                    .modifier(DetailSizing())
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.trailing, 6).padding(.vertical, 8)
+                    .fixedSize(horizontal: false, vertical: true)
+                    // The hosting view's unconstrained ideal size misses wrapped lines.
+                    // Report the padded height at the width AppKit actually gave us.
+                    .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { height in
+                        if height > 0, selection == id { detailSize = (id, height) }
+                    }
                     .id(id)
             }
-        }
-    }
-
-    // AppKit asks the hosting view for its intrinsic height without a width.
-    // Measure at the actual cell width so wrapped lines count toward row height.
-    private struct DetailSizing: ViewModifier {
-        @State private var width: CGFloat?
-
-        func body(content: Content) -> some View {
-            content
-                .frame(width: width, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
-                    if width > 0 { self.width = width }
-                }
         }
     }
 

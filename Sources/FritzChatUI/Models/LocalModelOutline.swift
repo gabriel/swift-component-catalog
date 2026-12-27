@@ -13,6 +13,7 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
     let groups: [LocalModelResults.Group]
     @Binding var selection: String?
     @Binding var lineInsets: EdgeInsets
+    let detailHeight: CGFloat?
     @ViewBuilder let content: (LocalModelOutlineRow) -> Content
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -30,7 +31,7 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
         outline.autoresizingMask = [.width]
         outline.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         outline.autoresizesOutlineColumn = false
-        outline.usesAutomaticRowHeights = true
+        outline.usesAutomaticRowHeights = false
         outline.rowHeight = 26
         let column = NSTableColumn(identifier: .init("model"))
         column.resizingMask = .autoresizingMask
@@ -68,6 +69,7 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
         func update(_ outline: NSOutlineView, parent: LocalModelOutline, environment: EnvironmentValues) {
             updating = true
             defer { updating = false }
+            let previousHeight = self.parent.detailHeight
             self.parent = parent
             self.environment = environment
 
@@ -99,10 +101,10 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
                 }
             }
 
-            applySelection(parent.selection.flatMap { models[$0] }, in: outline)
+            applySelection(parent.selection.flatMap { models[$0] }, in: outline, previousHeight: previousHeight)
         }
 
-        private func applySelection(_ selected: Item?, in outline: NSOutlineView) {
+        private func applySelection(_ selected: Item?, in outline: NSOutlineView, previousHeight: CGFloat?) {
             let reveal = selected !== expanded
             if reveal, let expanded { outline.collapseItem(expanded) }
             expanded = selected
@@ -116,7 +118,14 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
                 outline.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
             }
             if !outline.isItemExpanded(selected) { outline.expandItem(selected) }
-            guard reveal else { return }
+            if !reveal, parent.detailHeight != previousHeight {
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = 0
+                    outline.noteHeightOfRows(withIndexesChanged: IndexSet(integer: row + 1))
+                }
+            }
+            // Scroll again when the first measurement replaces the estimated height.
+            guard reveal || (previousHeight == nil && parent.detailHeight != nil) else { return }
 
             // Bring an offscreen child into the view hierarchy before measuring
             // its SwiftUI height. Keep the summary below any pinned heading.
@@ -157,6 +166,12 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
 
         func outlineView(_ outlineView: NSOutlineView, child index: Int, ofItem item: Any?) -> Any {
             children(of: item)[index]
+        }
+
+        func outlineView(_ outlineView: NSOutlineView, heightOfRowByItem item: Any) -> CGFloat {
+            guard let item = item as? Item, case .details(let id) = item.row,
+                  id == parent.selection, let height = parent.detailHeight else { return outlineView.rowHeight }
+            return height
         }
 
         func outlineView(_ outlineView: NSOutlineView, isItemExpandable item: Any) -> Bool {
