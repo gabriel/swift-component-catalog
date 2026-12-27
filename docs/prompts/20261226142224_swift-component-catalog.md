@@ -29,3 +29,7 @@
 ## Visual review and expanded previews
 
 > Monitor the new head of gabriel/swift-component-catalog PR #1 after the visual review of split panes, loading rows and the inspector. Check all jobs through completion, report the latest SHA and run link, and keep the original instructions in effect. Do not run local tests.
+
+## Native editor and gallery capture checks
+
+> Monitor the latest head of gabriel/swift-component-catalog PR #1 after carrying over Fritz’s native mention editor and making gallery capture more robust. Verify every check through completion and report the SHA and run link. Keep the other original instructions in effect.

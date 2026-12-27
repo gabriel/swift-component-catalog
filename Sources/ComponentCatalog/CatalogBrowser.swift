@@ -1,28 +1,36 @@
 import FritzUI
 import SwiftUI
 
+struct CatalogSceneContent: View {
+    @SceneStorage("catalog.selection") private var selection = Example.conversation
+
+    var body: some View {
+        CatalogBrowser(selection: $selection)
+    }
+}
+
 struct CatalogBrowser: View {
     @Environment(Samples.self) private var samples
-    @SceneStorage("catalog.selection") private var savedSelection = Example.conversation.rawValue
+    @Binding private var selection: Example
     @State private var search: String
     @State private var showInspector: Bool
     @State private var revision = 0
 
-    init(search: String = "", showInspector: Bool = false) {
+    init(selection: Binding<Example>, search: String = "", showInspector: Bool = false) {
+        _selection = selection
         _search = State(initialValue: search)
         _showInspector = State(initialValue: showInspector)
     }
 
     private var results: [Example] { search.isEmpty ? Example.allCases : Example.allCases.filter { $0.info.matches(search) } }
     private var selected: Example? {
-        if let selection = Example(rawValue: savedSelection), results.contains(selection) { return selection }
-        return results.first
+        results.contains(selection) ? selection : results.first
     }
 
     var body: some View {
         @Bindable var samples = samples
         NavigationSplitView {
-            List(selection: Binding(get: { selected }, set: { if let value = $0 { savedSelection = value.rawValue } })) {
+            List(selection: Binding(get: { selected }, set: { if let value = $0 { selection = value } })) {
                 ForEach(ExampleGroup.allCases, id: \.self) { group in
                     let entries = results.filter { $0.info.group == group }
                     if !entries.isEmpty {

@@ -28,7 +28,7 @@ struct ComponentCatalogApp: App {
 
     var body: some Scene {
         Window("Component Catalog", id: "catalog") {
-            CatalogBrowser()
+            CatalogSceneContent()
                 .environment(samples)
                 .preferredColorScheme(samples.appearance.colorScheme)
                 .fritzWindowBackground(resizable: true)

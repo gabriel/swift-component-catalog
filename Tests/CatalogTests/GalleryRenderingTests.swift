@@ -24,12 +24,13 @@ import XCTest
             }
             try await render(SampleSettings(samples: samples).fritzWindowBackground(),
                              name: "settings", title: "Settings", scheme: scheme, width: 560, height: 360)
-            try await render(CatalogBrowser().environment(samples).fritzWindowBackground(resizable: true),
-                             name: "browser", title: nil, scheme: scheme, width: 1120, height: 780)
-            try await render(CatalogBrowser(search: "Bonsplit", showInspector: true)
+            try await render(CatalogBrowser(selection: .constant(.conversation))
+                .environment(samples).fritzWindowBackground(resizable: true),
+                name: "browser", title: nil, scheme: scheme, width: 1120, height: 780)
+            try await render(CatalogBrowser(selection: .constant(.tabs), search: "Bonsplit", showInspector: true)
                 .environment(samples).fritzWindowBackground(resizable: true),
                 name: "inspector", title: nil, scheme: scheme, width: 1240, height: 780)
-            try await render(CatalogBrowser(search: "No matching component")
+            try await render(CatalogBrowser(selection: .constant(.conversation), search: "No matching component")
                 .environment(samples).fritzWindowBackground(resizable: true),
                 name: "search-empty", title: nil, scheme: scheme, width: 940, height: 640)
             try await render(ChatSurface(chat: SampleChat(populated: false)),
@@ -151,7 +152,7 @@ import XCTest
     }
 
     private func verify(_ window: NSWindow, label: String) async throws {
-        let bitmap = try await capture(window)
+        let bitmap = try await capture(window, label: label)
 
         if let path = ProcessInfo.processInfo.environment["CATALOG_PREVIEW_DIRECTORY"] {
             let directory = URL(filePath: path, directoryHint: .isDirectory)
@@ -182,13 +183,32 @@ import XCTest
         XCTFail("No legible content on \(label)")
     }
 
+    private enum CaptureError: Error { case missingWindow(CGWindowID) }
+
+    // ScreenCaptureKit can tear down a capture before its first frame when
+    // switching windows. Retry capture only, never the layout or assertions.
+    private func capture(_ window: NSWindow, label: String) async throws -> NSBitmapImageRep {
+        let id = CGWindowID(window.windowNumber)
+        for attempt in 1...2 {
+            do {
+                return try await captureWindow(id)
+            } catch {
+                try Task.checkCancellation()
+                guard window.windowNumber == Int(id), window.isVisible else { throw error }
+                let message = "Capture \(attempt) of \(label) failed (\(error)). Retrying the same window.\n"
+                FileHandle.standardError.write(Data(message.utf8))
+                try await Task.sleep(for: .milliseconds(250))
+            }
+        }
+        return try await captureWindow(id)
+    }
+
     /// Limit WindowServer capture to this process and this exact sample window.
-    private func capture(_ window: NSWindow) async throws -> NSBitmapImageRep {
+    private func captureWindow(_ id: CGWindowID) async throws -> NSBitmapImageRep {
         let content = try await SCShareableContent.currentProcess
-        let fixture = try XCTUnwrap(content.windows.first {
-            $0.windowID == CGWindowID(window.windowNumber) &&
-            $0.owningApplication?.processID == ProcessInfo.processInfo.processIdentifier
-        })
+        guard let fixture = content.windows.first(where: {
+            $0.windowID == id && $0.owningApplication?.processID == ProcessInfo.processInfo.processIdentifier
+        }) else { throw CaptureError.missingWindow(id) }
         let filter = SCContentFilter(desktopIndependentWindow: fixture)
         let configuration = SCStreamConfiguration()
         configuration.width = Int(fixture.frame.width * CGFloat(filter.pointPixelScale))
@@ -196,6 +216,7 @@ import XCTest
         configuration.showsCursor = false
         configuration.ignoreShadowsSingleWindow = true
         configuration.includeChildWindows = false
+        defer { withExtendedLifetime((content, fixture, filter, configuration)) {} }
         let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
         return NSBitmapImageRep(cgImage: image)
     }
