@@ -14,11 +14,19 @@ enum LocalModelLayout: String, CaseIterable {
 
 struct LocalModelSort: SortComparator, Codable {
     enum Column: String, Codable, CaseIterable {
-        case name, released, download, memory, context, status
+        case score, family, name, version, size, active, quantization, variant
+        case released, download, memory, context, status
 
         var title: String {
             switch self {
+            case .score: "Score"
+            case .family: "Family"
             case .name: "Model"
+            case .version: "Version"
+            case .size: "Size"
+            case .active: "Active"
+            case .quantization: "Quant"
+            case .variant: "Variant"
             case .released: "Released"
             case .download: "Download"
             case .memory: "Est. RAM"
@@ -26,14 +34,36 @@ struct LocalModelSort: SortComparator, Codable {
             case .status: "Status"
             }
         }
+
+        var initialOrder: SortOrder {
+            switch self {
+            case .score, .version, .released: .reverse
+            default: .forward
+            }
+        }
     }
 
+    static let bestFirst = [Self(column: .score, order: .reverse)]
     let column: Column
     var order: SortOrder = .forward
 
     func compare(_ lhs: LocalModelRow, _ rhs: LocalModelRow) -> ComparisonResult {
-        switch column {
+        let left = lhs.comparison
+        let right = rhs.comparison
+        return switch column {
+        case .score: compareValues(lhs.score?.points, rhs.score?.points)
+        case .family: compareValues(lhs.familyKey, rhs.familyKey, using: { $0.localizedStandardCompare($1) })
         case .name: compareValues(lhs.name, rhs.name, using: { $0.localizedStandardCompare($1) })
+        case .version: compareValues(left.version, right.version, using: { $0.compare($1, options: [.numeric, .caseInsensitive]) })
+        case .size: compareValues(left.parametersB, right.parametersB)
+        case .active: compareValues(left.activeParametersB, right.activeParametersB)
+        case .quantization: compareValues(left.quantization?.format, right.quantization?.format,
+                                           using: { $0.localizedStandardCompare($1) })
+        case .variant: compareValues(left.quantization?.variant, right.quantization?.variant) { a, b in
+            let grades = LocalModelComparison.Quantization.grades
+            guard let x = grades.firstIndex(of: a), let y = grades.firstIndex(of: b) else { return a.compare(b) }
+            return x == y ? .orderedSame : x < y ? .orderedAscending : .orderedDescending
+        }
         case .released: compareValues(lhs.releaseDate, rhs.releaseDate)
         case .status: compareValues(lhs.status, rhs.status, using: { $0.localizedStandardCompare($1) })
         case .download: compareValues(lhs.downloadBytes, rhs.downloadBytes)
@@ -51,17 +81,21 @@ struct LocalModelResults {
         let id: ID
         let title: String?
         let rows: [LocalModelRow]
+        var collapsed = false
     }
 
     let groups: [Group]
-    var rows: [LocalModelRow] { groups.flatMap(\.rows) }
+    var rows: [LocalModelRow] { groups.filter { !$0.collapsed }.flatMap(\.rows) }
 
     init(_ rows: [LocalModelRow], hardware: LocalModelHardware, layout: LocalModelLayout = .list,
-         sort: [LocalModelSort] = [], query: String = "", archive: Bool = false,
+         sort: [LocalModelSort] = LocalModelSort.bestFirst, query: String = "", archive: Bool = false,
+         family: String? = nil, collapsedFamilies: Set<String> = [],
          capabilities: Set<String> = [], runnable: Bool = false, abliterated: Bool = false,
          download: DownloadFilter = .all) {
         let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let familyKey = family?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let matches = rows.filter { row in
+            if let familyKey, row.familyKey != familyKey { return false }
             let model = row.descriptor
             let archived = model?.belongsInArchive(installed: row.installed == true || row.isRunning) ?? false
             guard archived == archive, row.matches(search), capabilities.isSubset(of: row.capabilities) else { return false }
@@ -80,7 +114,7 @@ struct LocalModelResults {
         let ordered: [LocalModelRow]
         if sort.isEmpty {
             let (picks, rest) = hardware.recommendations(from: matches, quantized: \.quantized) { $0.descriptor }
-            if layout == .list, search.isEmpty, !archive, !picks.isEmpty {
+            if layout == .list, family == nil, search.isEmpty, !archive, !picks.isEmpty {
                 var result = [Group(id: .picks, title: "Picks for this Mac", rows: picks)]
                 if !rest.isEmpty { result.append(Group(id: .models, title: "More models", rows: rest)) }
                 groups = result
@@ -91,13 +125,13 @@ struct LocalModelResults {
             ordered = matches.sorted(using: sort + [LocalModelSort(column: .name)])
         }
 
-        if layout == .families {
-            let byFamily = Dictionary(grouping: ordered) { $0.family.lowercased() }
+        if layout == .families, family == nil {
+            let byFamily = Dictionary(grouping: ordered, by: \.familyKey)
             var seen = Set<String>()
             groups = ordered.compactMap { row in
-                let key = row.family.lowercased()
+                let key = row.familyKey
                 guard seen.insert(key).inserted, let family = byFamily[key] else { return nil }
-                return Group(id: .family(key), title: row.family, rows: family)
+                return Group(id: .family(key), title: row.family, rows: family, collapsed: collapsedFamilies.contains(key))
             }
         } else {
             groups = ordered.isEmpty ? [] : [Group(id: .models, title: nil, rows: ordered)]

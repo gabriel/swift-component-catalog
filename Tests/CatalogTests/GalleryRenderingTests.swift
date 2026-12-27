@@ -93,7 +93,10 @@ import XCTest
             return nil
         }
         let outline = try XCTUnwrap(findOutline(in: XCTUnwrap(window.contentView)))
-        let row = try XCTUnwrap((0..<outline.numberOfRows).first { !outline.frameOfOutlineCell(atRow: $0).isEmpty })
+        let row = try XCTUnwrap((0..<outline.numberOfRows).first { index in
+            guard let item = outline.item(atRow: index) else { return false }
+            return outline.delegate?.outlineView?(outline, shouldSelectItem: item) == true
+        })
         let summary = try XCTUnwrap(outline.view(atColumn: 0, row: row, makeIfNecessary: true))
         let marker = outline.frameOfOutlineCell(atRow: row)
         let label = outline.convert(summary.bounds, from: summary)

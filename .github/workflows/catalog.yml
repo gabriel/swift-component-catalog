@@ -39,6 +39,8 @@ jobs:
           version: 2026.8.8
       - run: mise setup
       - run: mise build-tests
+      - name: Check local model ranking and filtering
+        run: swift test --skip-build --force-resolved-versions --filter LocalModelResultsTests
       - name: Stage and inspect Component Catalog
         run: |
           mise build
@@ -48,4 +50,5 @@ jobs:
           test -f "$app/Contents/Resources/ModelCatalog_ModelCatalog.bundle/Contents/Resources/ModelCatalog.json"
           test -f "$app/Contents/Resources/textual_Textual.bundle/Contents/Resources/prism-bundle.js"
           test -f "$app/Contents/Resources/Licenses/Bonsplit.txt"
+          test -f "$app/Contents/Resources/Licenses/Epoch-AI.txt"
           git diff --exit-code -- Package.resolved

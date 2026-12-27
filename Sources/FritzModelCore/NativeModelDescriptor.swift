@@ -83,6 +83,9 @@ public struct NativeModelDescriptor: LocalModelMetadata, Decodable, Identifiable
     public let memoryGB: Int
     public let licenseURL: URL
     public let benchmarkScore: BenchmarkScore?
+    public let modelSpecs: LocalModelSpecs?
+    public let quantization: String?
+    public let modelFilename: String?
     public let kvCacheEstimate: KVCacheEstimate?
     public let runtimeVerified: Bool?
     private let evaluation: LocalModelEvaluation?
@@ -181,6 +184,9 @@ public struct NativeModelDescriptor: LocalModelMetadata, Decodable, Identifiable
         abliterated = isAbliterated ? true : nil
         archived = nil
         benchmarkScore = nil
+        modelSpecs = nil
+        quantization = nil
+        modelFilename = nil
         kvCacheEstimate = nil
         runtimeVerified = nil
         evaluation = nil
@@ -205,6 +211,9 @@ public struct NativeModelDescriptor: LocalModelMetadata, Decodable, Identifiable
         case ollamaLibraryID = "ollama_library_id"
         case catalogReleaseDate = "release_date"
         case benchmarkScore = "benchmark_score"
+        case modelSpecs = "model_specs"
+        case quantization
+        case modelFilename = "file"
         case kvCacheEstimate = "kv_cache_estimate"
         case runtimeVerified = "runtime_verified"
         case evaluation = "local_evaluation"

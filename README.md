@@ -22,6 +22,12 @@ mise dev-open
 
 The examples use synthetic conversations, an in-memory model store and simulated integration and update services. They do not open provider connections, download weights, save API keys, move model files, or start a model process. Use sample values. Native preferences such as table layout can persist in the catalog’s own defaults. Explicit links, file panels, and copy actions use macOS as usual.
 
+## Compare local models
+
+Local Models opens with the highest estimated chat **Score** first. Expand a row to see its evidence. A matching [Epoch AI ECI](https://epoch.ai/eci) describes the upstream model. The ≈ mark flags a baseline derived from parameter count or a neutral starting value when size is unknown. Three recorded chat checks on the specific download contribute 30% when present. Choose **For This Mac** to prioritize hardware fit and verified chat instead.
+
+Select **Families** to collapse groups and **Show Only** to compare one family, even if it is collapsed. The family menu works in either layout. Return to **All Families** to restore the grouped view. Sort by version, total or active parameters, quantization or variant using the column headers or the sort menu. The catalog remembers the layout, sort direction and collapsed families.
+
 ## Example source
 
 | Section | SwiftUI examples |

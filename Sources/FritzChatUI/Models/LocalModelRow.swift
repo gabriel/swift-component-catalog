@@ -35,6 +35,20 @@ public struct LocalModelRow: Identifiable {
     let name: String
     let kind: String
     let family: String
+    var familyKey: String { family.lowercased() }
+    let comparison: LocalModelComparison
+    var score: LocalModelComparison.Score? { isChat || kind == "LLM" ? comparison.score : nil }
+    var summaryName: String {
+        guard let quant = comparison.quantization?.name else { return name }
+        let suffix = " (\(quant))"
+        return name.uppercased().hasSuffix(suffix) ? String(name.dropLast(suffix.count)) : name
+    }
+    /// Keep secondary metrics available when the window is too narrow for all columns.
+    var detailMetrics: String {
+        let ram = memoryBytes.map { "Est. RAM " + compactRAM($0 / 1_073_741_824) }
+        let context = contextTokens.map { "Context " + ModelContext.compactTokenCount(UInt64($0)) }
+        return [releaseDate, ram, context].compactMap { $0 }.joined(separator: " · ")
+    }
     let download: LocalModelInstallState?
     let help: String
     let searchTerms: [String]
@@ -106,6 +120,7 @@ public struct LocalModelRow: Identifiable {
         self.name = name
         self.kind = kind
         self.family = descriptor?.discoveryFamily ?? "Other"
+        self.comparison = descriptor?.comparison ?? LocalModelComparison(name: name)
         self.download = download
         let verifications = descriptor?.hardwareVerifications?.map { "Verified on \($0.hardware)\n\($0.details)" } ?? []
         self.help = ([help] + verifications).filter { !$0.isEmpty }.joined(separator: "\n")
@@ -133,6 +148,7 @@ public struct LocalModelRow: Identifiable {
         self.name = name
         self.kind = kind
         self.family = Self.familyName(family)
+        self.comparison = LocalModelComparison(name: name)
         self.download = nil
         self.help = help
         self.searchTerms = searchTerms
@@ -152,6 +168,7 @@ public struct LocalModelRow: Identifiable {
         query.isEmpty || name.localizedStandardContains(query)
             || help.localizedStandardContains(query)
             || family.localizedStandardContains(query)
+            || comparison.quantization?.name.localizedStandardContains(query) == true
             || capabilities.joined(separator: " ").localizedStandardContains(query)
             || searchTerms.contains { $0.localizedStandardContains(query) }
     }

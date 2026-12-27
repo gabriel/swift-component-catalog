@@ -95,7 +95,7 @@ import XCTest
             let first = try XCTUnwrap(outline.item(atRow: 1))
             let second = try XCTUnwrap(outline.item(atRow: 2))
             XCTAssertEqual(outline.delegate?.outlineView?(outline, shouldSelectItem: heading), false)
-            XCTAssertTrue(outline.frameOfOutlineCell(atRow: 0).isEmpty)
+            XCTAssertFalse(outline.frameOfOutlineCell(atRow: 0).isEmpty)
             XCTAssertFalse(outline.frameOfOutlineCell(atRow: 1).isEmpty)
             XCTAssertGreaterThan(outline.frameOfCell(atColumn: 0, row: 1).width, 700)
 
@@ -120,6 +120,28 @@ import XCTest
             outline.collapseItem(second)
             try await self.wait(in: outline) { catalog.selection == nil && outline.selectedRow == -1 }
             XCTAssertEqual(outline.numberOfRows, 4)
+        }
+    }
+
+    func testFamilyDisclosureClosesSelectedDetailsAndSurvivesRegrouping() async throws {
+        try await withCatalog(count: 3, layout: .families) { catalog, outline, defaults in
+            let family = try XCTUnwrap(outline.item(atRow: 0))
+            catalog.selection = "2"
+            try await self.wait(in: outline) { outline.numberOfRows == 5 && outline.selectedRow == 2 }
+            outline.collapseItem(family)
+            try await self.wait(in: outline) {
+                catalog.selection == nil && outline.selectedRow == -1 && outline.numberOfRows == 1
+            }
+            // All matching families can be folded while the headings remain usable.
+            catalog.rows.append(Catalog.row(4))
+            defaults.set(LocalModelLayout.list.rawValue, forKey: "localModels.layout")
+            try await self.wait(in: outline) { outline.numberOfRows == 4 }
+            defaults.set(LocalModelLayout.families.rawValue, forKey: "localModels.layout")
+            try await self.wait(in: outline) { outline.numberOfRows == 1 }
+            outline.expandItem(try XCTUnwrap(outline.item(atRow: 0)))
+            try await self.wait(in: outline) { outline.numberOfRows == 5 }
+            XCTAssertNil(catalog.selection)
+            XCTAssertEqual(outline.selectedRow, -1)
         }
     }
 

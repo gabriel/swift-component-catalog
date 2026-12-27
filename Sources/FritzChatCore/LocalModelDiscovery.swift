@@ -38,7 +38,7 @@ public extension LocalModelHardware {
         }
     }
 
-    /// Use the same ranking for the browser and the compact chat picker.
+    /// The For This Mac sort and the compact chat picker share this ranking.
     /// A host can also supply reference listings with no downloadable pin.
     func recommendations<Item>(
         from items: [Item], quantized: (Item) -> Bool = { _ in false },

@@ -11,7 +11,7 @@ public struct LocalModelsWindow<Content: View>: Scene {
         Window("Local Models", id: "local-models") {
             content().frame(minWidth: 860, minHeight: 400)
         }
-        .defaultSize(width: 900, height: 620)
+        .defaultSize(width: 1180, height: 620)
         .defaultLaunchBehavior(.suppressed)
         .windowStyle(.titleBar)
         .windowToolbarStyle(.unified(showsTitle: true))
@@ -43,8 +43,11 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
     @State private var refreshError: String?
     @State private var lineInsets = EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16)
     @State private var showingArchive = false
+    @State private var focusedFamily: String?
+    @State private var lineWidth: CGFloat = 0
     @State private var requiredCapabilities: Set<String> = []
     @AppStorage("localModels.layout") private var layout: LocalModelLayout = .list
+    @AppStorage("localModels.collapsedFamilies") private var collapsedData: Data?
     @AppStorage("localModels.sortOrder") private var localSortData: Data?
     @AppStorage("localModels.downloadFilter") private var downloadFilter: DownloadFilter = .all
     @AppStorage("localModels.runnableOnly") private var runnableOnly = false
@@ -78,15 +81,21 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
         self.details = details
     }
 
-    // Existing explicit column choices survive the change of default.
+    private var collapsedFamilies: Set<String> {
+        get { collapsedData.flatMap { try? JSONDecoder().decode(Set<String>.self, from: $0) } ?? [] }
+        nonmutating set { collapsedData = try? JSONEncoder().encode(newValue.sorted()) }
+    }
+
+    // No preference means Score. An explicitly saved empty array selects
+    // For This Mac. Existing saved column choices keep their direction.
     private var sortOrder: [LocalModelSort] {
-        guard let localSortData else { return [] }
-        return (try? JSONDecoder().decode([LocalModelSort].self, from: localSortData)) ?? []
+        guard let localSortData else { return LocalModelSort.bestFirst }
+        return (try? JSONDecoder().decode([LocalModelSort].self, from: localSortData)) ?? LocalModelSort.bestFirst
     }
 
     private func sort(by column: LocalModelSort.Column) {
         let current = sortOrder.first
-        let reverse = current?.column == column ? current?.order == .forward : column == .released
+        let reverse = current?.column == column ? current?.order == .forward : column.initialOrder == .reverse
         let sort = LocalModelSort(column: column, order: reverse ? .reverse : .forward)
         localSortData = try? JSONEncoder().encode([sort])
     }
@@ -95,18 +104,20 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
         let active = rows.lazy.compactMap { $0.cache?.active }.first
         let sort = sortOrder
         let results = LocalModelResults(rows, hardware: hardware, layout: layout, sort: sort, query: query,
-            archive: showingArchive, capabilities: requiredCapabilities, runnable: runnableOnly && allowsDownloadFilters,
+            archive: showingArchive, family: focusedFamily, collapsedFamilies: collapsedFamilies,
+            capabilities: requiredCapabilities, runnable: runnableOnly && allowsDownloadFilters,
             abliterated: abliteratedOnly && allowsDownloadFilters, download: allowsDownloadFilters ? downloadFilter : .all)
         let ids = results.rows.map(\.id)
         VStack(spacing: 0) {
             modelFilters
-            LocalModelLine(hardware: hardware, sortedBy: sort.first, sort: self.sort)
+            LocalModelLine(hardware: hardware, sortedBy: sort.first, width: lineWidth, sort: self.sort)
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { lineWidth = $0 }
                 .padding(lineInsets).padding(.vertical, 6)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Divider()
             list(results, sort: sort.first)
                 .overlay {
-                    if ids.isEmpty {
+                    if results.groups.isEmpty {
                         ContentUnavailableView {
                             Label("No Matching Models", systemImage: "magnifyingglass")
                         } actions: {
@@ -184,6 +195,7 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
         }
         .onChange(of: resetID) {
             showingArchive = false
+            focusedFamily = nil
             requiredCapabilities.removeAll()
             selection = nil
         }
@@ -193,35 +205,63 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
     }
 
     private func list(_ results: LocalModelResults, sort: LocalModelSort?) -> some View {
-        LocalModelOutline(groups: results.groups, selection: $selection, lineInsets: $lineInsets) { item in
+        LocalModelOutline(groups: results.groups, selection: $selection, lineInsets: $lineInsets,
+                          setFamilyCollapsed: { key, collapsed in
+            if collapsed { collapsedFamilies.insert(key) }
+            else { collapsedFamilies.remove(key) }
+        }) { item in
             switch item {
             case let .heading(id, title, count):
                 HStack(spacing: 6) {
-                    Text(title)
+                    Text(title).accessibilityAddTraits(.isHeader)
                     if id == .picks {
                         Text("· Passed all 3 chat checks").fontWeight(.regular).foregroundStyle(.secondary)
                     } else {
                         Text(count, format: .number).foregroundStyle(.secondary)
                     }
+                    if case .family = id {
+                        Spacer()
+                        Button {
+                            focusedFamily = title
+                        } label: {
+                            HStack(spacing: 3) {
+                                Text("Show Only")
+                                Image(systemName: "chevron.right").imageScale(.small)
+                            }
+                        }
+                        .buttonStyle(.borderless).font(.caption)
+                        .accessibilityLabel("Show Only \(title)")
+                        .help("Show only models in the \(title) family")
+                    }
                 }
                 .font(.callout.weight(.semibold))
                 .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
-                .accessibilityAddTraits(.isHeader)
             case .model(let row):
                 modelRow(row, sort: sort).id(row.id)
             case .details(let id):
-                details(id)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.trailing, 6).padding(.vertical, 8)
-                    .id(id)
+                VStack(alignment: .leading, spacing: 6) {
+                    if let row = rows.first(where: { $0.id == id }), row.descriptor != nil {
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            Text(row.name).fontWeight(.medium).textSelection(.enabled)
+                            Text(row.detailMetrics).font(.caption).foregroundStyle(.secondary)
+                        }
+                        if let score = row.score {
+                            Text(score.explanation).font(.callout).foregroundStyle(.secondary)
+                        }
+                    }
+                    details(id)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.trailing, 6).padding(.vertical, 8)
+                .id(id)
             }
         }
     }
 
     private func modelRow(_ row: LocalModelRow, sort: LocalModelSort?) -> some View {
         let expanded = selection == row.id
-        return LocalModelLine(row: row, hardware: hardware, sortedBy: sort, expanded: expanded)
+        return LocalModelLine(row: row, hardware: hardware, sortedBy: sort, width: lineWidth, expanded: expanded)
             .frame(minHeight: 26)
             .contextMenu {
                 Button(expanded ? "Collapse Details" : "Show Details") {
@@ -229,6 +269,11 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
                 }
                 actions(row.id)
                 Divider()
+                if focusedFamily == nil {
+                    Button("Show Only \(row.family)") { focusedFamily = row.family }
+                } else {
+                    Button("Show All Families") { focusedFamily = nil }
+                }
                 Menu("Filter Models") { localFilterOptions }
             }
     }
@@ -241,10 +286,11 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
             sources
             LocalModelSortMenu(column: current?.column) { column in
                 if let column { sort(by: column) }
-                else { localSortData = nil }
+                else { localSortData = try? JSONEncoder().encode([LocalModelSort]()) }
             }
             .fixedSize()
-            .help("For This Mac favors compatible models with strong chat checks, then matching Mac tests and newer releases.")
+            .help("Score estimates capability. For This Mac favors models that fit and passed chat checks.")
+            familyFilter
             ModelPickerFilterButton(title: "Runnable", isSelected: runnableOnly) { runnableOnly.toggle() }
                 .disabled(!allowsDownloadFilters)
                 .help("Meets hardware requirements and fits the estimated memory budget at the reference context")
@@ -267,8 +313,32 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
         .overlay(alignment: .bottom) { Divider().accessibilityHidden(true) }
     }
 
+    private var familyFilter: some View {
+        let families = Dictionary(grouping: rows, by: \.familyKey).values.compactMap { $0.first?.family }
+            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        return HStack(spacing: 4) {
+            Menu {
+                Button("All Families") { focusedFamily = nil }
+                Divider()
+                ForEach(families, id: \.self) { family in
+                    Button(family) { focusedFamily = family }
+                }
+            } label: {
+                Text(focusedFamily ?? "All Families").lineLimit(1).truncationMode(.tail)
+            }
+            .frame(maxWidth: 140)
+            .accessibilityLabel("Model family")
+            .accessibilityValue(focusedFamily ?? "All Families")
+            if focusedFamily != nil {
+                Button("Show All Families", systemImage: "xmark.circle.fill") { focusedFamily = nil }
+                    .labelStyle(.iconOnly).buttonStyle(.plain).help("Show All Families")
+            }
+        }
+    }
+
     private func clearFilters() {
         showingArchive = false
+        focusedFamily = nil
         clearHostFilters?()
         clearDownloadFilters()
         requiredCapabilities.removeAll()
@@ -300,10 +370,13 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
 
     @ViewBuilder
     private var localFilterOptions: some View {
-        if showingArchive || clearHostFilters != nil || downloadFilter != .all
+        if showingArchive || focusedFamily != nil || clearHostFilters != nil || downloadFilter != .all
             || runnableOnly || abliteratedOnly || !requiredCapabilities.isEmpty {
             Button("Clear Filters", action: clearFilters)
             Divider()
+        }
+        if layout == .families && !collapsedFamilies.isEmpty {
+            Button("Expand All Families") { collapsedFamilies.removeAll() }
         }
         Toggle("Archived Models", isOn: $showingArchive)
         if !capabilities.isEmpty { Menu("Capabilities") { localCapabilityOptions } }
