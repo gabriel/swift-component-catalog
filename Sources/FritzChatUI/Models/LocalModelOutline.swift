@@ -13,6 +13,7 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
     let groups: [LocalModelResults.Group]
     @Binding var selection: String?
     @Binding var lineInsets: EdgeInsets
+    let detailHeight: CGFloat?
     let setFamilyCollapsed: (String, Bool) -> Void
     @ViewBuilder let content: (LocalModelOutlineRow) -> Content
 
@@ -31,13 +32,12 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
         outline.autoresizingMask = [.width]
         outline.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         outline.autoresizesOutlineColumn = false
-        outline.usesAutomaticRowHeights = true
+        outline.usesAutomaticRowHeights = false
         outline.rowHeight = 26
         let column = NSTableColumn(identifier: .init("model"))
         column.resizingMask = .autoresizingMask
         outline.addTableColumn(column)
         outline.outlineTableColumn = column
-        outline.resizeDetail = context.coordinator.resizeDetail
         outline.delegate = context.coordinator
         outline.dataSource = context.coordinator
         scroll.documentView = outline
@@ -52,7 +52,6 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
 
     static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
         guard let outline = scroll.documentView as? ModelOutlineView else { return }
-        outline.resizeDetail = nil
         outline.delegate = nil
         outline.dataSource = nil
         outline.lineInsets = nil
@@ -71,6 +70,7 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
         func update(_ outline: NSOutlineView, parent: LocalModelOutline, environment: EnvironmentValues) {
             updating = true
             defer { updating = false }
+            let previousHeight = self.parent.detailHeight
             self.parent = parent
             self.environment = environment
 
@@ -112,10 +112,11 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
                 }
             }
             let selected = parent.selection.flatMap { models[$0] }
-            applySelection(selected.flatMap { outline.row(forItem: $0) >= 0 ? $0 : nil }, in: outline)
+            let visible = selected.flatMap { outline.row(forItem: $0) >= 0 ? $0 : nil }
+            applySelection(visible, in: outline, previousHeight: previousHeight)
         }
 
-        private func applySelection(_ selected: Item?, in outline: NSOutlineView) {
+        private func applySelection(_ selected: Item?, in outline: NSOutlineView, previousHeight: CGFloat?) {
             let reveal = selected !== expanded
             if reveal, let expanded { outline.collapseItem(expanded) }
             expanded = selected
@@ -129,7 +130,14 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
                 outline.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
             }
             if !outline.isItemExpanded(selected) { outline.expandItem(selected) }
-            guard reveal else { return }
+            if !reveal, parent.detailHeight != previousHeight {
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = 0
+                    outline.noteHeightOfRows(withIndexesChanged: IndexSet(integer: row + 1))
+                }
+            }
+            // Scroll again when the first measurement replaces the estimated height.
+            guard reveal || (previousHeight == nil && parent.detailHeight != nil) else { return }
 
             // Bring an offscreen child into the view hierarchy before measuring
             // its SwiftUI height. Keep the summary below any pinned heading.
@@ -170,6 +178,12 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
 
         func outlineView(_ outlineView: NSOutlineView, child index: Int, ofItem item: Any?) -> Any {
             children(of: item)[index]
+        }
+
+        func outlineView(_ outlineView: NSOutlineView, heightOfRowByItem item: Any) -> CGFloat {
+            guard let item = item as? Item, case .details(let id) = item.row,
+                  id == parent.selection, let height = parent.detailHeight else { return outlineView.rowHeight }
+            return height
         }
 
         func outlineView(_ outlineView: NSOutlineView, isItemExpandable item: Any) -> Bool {
@@ -228,18 +242,14 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
         private struct Cell: View {
             let content: Content
             let environment: EnvironmentValues
-            var detailWidth: CGFloat?
-
-            var body: some View {
-                content.environment(\.self, environment).frame(width: detailWidth, alignment: .leading)
-            }
+            var body: some View { content.environment(\.self, environment) }
         }
 
         private final class HostedCell: NSTableCellView {
             private let host: NSHostingView<Cell>
 
-            init(_ content: Content, environment: EnvironmentValues, detailWidth: CGFloat?) {
-                host = NSHostingView(rootView: Cell(content: content, environment: environment, detailWidth: detailWidth))
+            init(_ content: Content, environment: EnvironmentValues) {
+                host = NSHostingView(rootView: Cell(content: content, environment: environment))
                 super.init(frame: .zero)
                 host.sceneBridgingOptions = []
                 host.sizingOptions = .intrinsicContentSize
@@ -257,11 +267,6 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
             @available(*, unavailable)
             required init?(coder: NSCoder) { fatalError() }
 
-            func resizeDetail(to width: CGFloat) {
-                host.rootView.detailWidth = width
-                host.invalidateIntrinsicContentSize()
-            }
-
             // AppKit updates this when focus moves between the list and search.
             override var backgroundStyle: NSView.BackgroundStyle {
                 didSet {
@@ -272,49 +277,21 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
             }
 
             func update(_ content: Content, environment: EnvironmentValues) {
-                update(content, environment: environment, detailWidth: host.rootView.detailWidth)
-            }
-
-            func update(_ content: Content, environment: EnvironmentValues, detailWidth: CGFloat?) {
                 var environment = environment
                 environment.backgroundProminence = backgroundStyle == .emphasized ? .increased : .standard
-                host.rootView = Cell(content: content, environment: environment, detailWidth: detailWidth)
-            }
-        }
-
-        func resizeDetail(in outline: NSOutlineView) {
-            guard let detail = expanded?.children.first else { return }
-            let row = outline.row(forItem: detail)
-            guard row >= 0, let cell = outline.view(atColumn: 0, row: row, makeIfNecessary: false) as? HostedCell else { return }
-            let width = outline.frameOfCell(atColumn: 0, row: row).width
-            guard width > 0 else { return }
-            // Measure the new SwiftUI layout before AppKit caches its height.
-            // A window resize should track the column without a row animation.
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0
-                cell.resizeDetail(to: width)
-                cell.layoutSubtreeIfNeeded()
-                outline.noteHeightOfRows(withIndexesChanged: IndexSet(integer: row))
+                host.rootView = Cell(content: content, environment: environment)
             }
         }
 
         func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
             guard let item = item as? Item else { return nil }
-            // Automatic row heights ask for intrinsic size before the first layout.
-            // Give wrapped details their column width up front, including on reuse.
-            let detailWidth: CGFloat?
-            if case .details = item.row {
-                detailWidth = outlineView.frameOfCell(atColumn: 0, row: outlineView.row(forItem: item)).width
-            } else {
-                detailWidth = nil
-            }
             let identifier = NSUserInterfaceItemIdentifier("LocalModelCell")
             let content = parent.content(item.row)
             if let cell = outlineView.makeView(withIdentifier: identifier, owner: nil) as? HostedCell {
-                cell.update(content, environment: environment, detailWidth: detailWidth)
+                cell.update(content, environment: environment)
                 return cell
             }
-            let cell = HostedCell(content, environment: environment, detailWidth: detailWidth)
+            let cell = HostedCell(content, environment: environment)
             cell.identifier = identifier
             return cell
         }
@@ -351,8 +328,6 @@ private final class Item: NSObject {
 private final class ModelOutlineView: NSOutlineView {
     var lineInsets: Binding<EdgeInsets>?
     private var lastInsets: EdgeInsets?
-    var resizeDetail: ((NSOutlineView) -> Void)?
-    private var lastWidth: CGFloat = 0
 
     // Match the SwiftUI sort buttons to the actual summary column, including
     // the disclosure gutter and the user's scrollbar preference.
@@ -366,14 +341,11 @@ private final class ModelOutlineView: NSOutlineView {
         let right = scroll.bounds.width - frame.maxX
         let rtl = userInterfaceLayoutDirection == .rightToLeft
         let insets = EdgeInsets(top: 0, leading: rtl ? right : left, bottom: 0, trailing: rtl ? left : right)
-        guard lastInsets != insets || lastWidth != frame.width else { return }
+        guard lastInsets != insets else { return }
         lastInsets = insets
-        lastWidth = frame.width
-        // Wait for the column to settle before invalidating its wrapped detail row.
         DispatchQueue.main.async { [weak self] in
-            guard let self, lastInsets == insets, lastWidth == frame.width else { return }
-            if lineInsets?.wrappedValue != insets { lineInsets?.wrappedValue = insets }
-            resizeDetail?(self)
+            guard let self, lastInsets == insets else { return }
+            lineInsets?.wrappedValue = insets
         }
     }
 

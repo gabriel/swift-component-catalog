@@ -202,10 +202,11 @@ import XCTest
                 catalog.lastSetup != nil && outline.numberOfRows == 4 && outline.rect(ofRow: 1).height >= catalog.detailHeight
             }
             let cell = try XCTUnwrap(outline.view(atColumn: 0, row: 1, makeIfNecessary: false))
-            // Crossing a threshold can happen mid-animation. Finish each height
-            // change before asking AppKit to measure the next layout.
-            @MainActor func detailHasSettled() -> Bool {
-                abs(outline.frameOfCell(atColumn: 0, row: 1).height - cell.fittingSize.height) < 1
+            // The cell's unconstrained fitting size always puts both groups on
+            // one line. Use the fixture's known heights at each window width.
+            let insets = outline.frameOfCell(atColumn: 0, row: 1).height - catalog.detailHeight
+            @MainActor func detailFits(_ height: CGFloat) -> Bool {
+                abs(outline.frameOfCell(atColumn: 0, row: 1).height - insets - height) < 1
             }
             let session = try XCTUnwrap(catalog.lastSetup)
             catalog.lastSetup = nil
@@ -213,14 +214,14 @@ import XCTest
             // It does not publish transfer progress to the catalog.
             catalog.detailHeight = 160
             try await self.wait(in: outline) {
-                catalog.lastSetup != nil && outline.rect(ofRow: 1).height >= 160 && detailHasSettled()
+                catalog.lastSetup != nil && outline.rect(ofRow: 1).height >= 160 && detailFits(catalog.detailHeight)
             }
             XCTAssertEqual(catalog.lastSetup, session)
             catalog.lastSetup = nil
             catalog.rows[0] = Catalog.row(1, downloaded: 42)
             catalog.detailHeight = 92
             try await self.wait(in: outline) {
-                catalog.lastSetup != nil && outline.rect(ofRow: 1).height < 160 && detailHasSettled()
+                catalog.lastSetup != nil && outline.rect(ofRow: 1).height < 160 && detailFits(catalog.detailHeight)
             }
             XCTAssertEqual(catalog.lastSetup, session)
             XCTAssertEqual(catalog.selection, "1")
@@ -228,14 +229,16 @@ import XCTest
             let window = try XCTUnwrap(outline.window)
             window.setContentSize(.init(width: 1100, height: 400))
             try await self.wait(in: outline) {
-                outline.rect(ofRow: 1).height < catalog.detailHeight && detailHasSettled()
+                outline.rect(ofRow: 1).height < catalog.detailHeight && detailFits(catalog.detailHeight / 2)
             }
             window.setContentSize(.init(width: 860, height: 400))
             try await self.wait(in: outline) {
-                outline.rect(ofRow: 1).height >= catalog.detailHeight && detailHasSettled()
+                outline.rect(ofRow: 1).height >= catalog.detailHeight && detailFits(catalog.detailHeight)
             }
             XCTAssertEqual(catalog.selection, "1")
 
+            XCTAssertTrue(outline.view(atColumn: 0, row: 1, makeIfNecessary: false) === cell)
+            XCTAssertEqual(catalog.lastSetup, session)
             catalog.rows.removeFirst()
             try await self.wait(in: outline) { outline.numberOfRows == 2 && catalog.selection == nil }
             XCTAssertEqual(outline.selectedRow, -1)
