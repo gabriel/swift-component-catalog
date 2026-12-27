@@ -1,0 +1,11 @@
+# Local Models outline view
+
+## User requests
+
+> What about the Settings, Local Models and Remote Models windows? Should we move those to AppKit too?
+
+> Let's convert the Local Models list to NSOutlineView as you suggested. Keep the row contents, toolbar and window in SwiftUI.
+
+## Delegated PR monitoring
+
+> Monitor the ready PR for gabriel/swift-component-catalog branch codex/local-models-outline. Verify every automatic job. Diagnose and fix change-related failures, coordinating with me before editing or pushing, and recheck any updated head until green. Do not merge, run local tests, or launch the app. Report the final SHA and checks.
