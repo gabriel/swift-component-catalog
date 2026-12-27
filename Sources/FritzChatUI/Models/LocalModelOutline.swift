@@ -36,6 +36,7 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
         column.resizingMask = .autoresizingMask
         outline.addTableColumn(column)
         outline.outlineTableColumn = column
+        outline.resizeDetail = context.coordinator.resizeDetail
         outline.delegate = context.coordinator
         outline.dataSource = context.coordinator
         scroll.documentView = outline
@@ -50,6 +51,7 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
 
     static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
         guard let outline = scroll.documentView as? ModelOutlineView else { return }
+        outline.resizeDetail = nil
         outline.delegate = nil
         outline.dataSource = nil
         outline.lineInsets = nil
@@ -236,16 +238,9 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
             @available(*, unavailable)
             required init?(coder: NSCoder) { fatalError() }
 
-            override func layout() {
-                super.layout()
-                guard let width = host.rootView.detailWidth, bounds.width > 0, bounds.width != width else { return }
-                // Let AppKit finish resizing the row before changing its intrinsic height.
-                DispatchQueue.main.async { [weak self] in
-                    guard let self, let width = host.rootView.detailWidth,
-                          bounds.width > 0, bounds.width != width else { return }
-                    host.rootView.detailWidth = bounds.width
-                    host.invalidateIntrinsicContentSize()
-                }
+            func resizeDetail(to width: CGFloat) {
+                host.rootView.detailWidth = width
+                host.invalidateIntrinsicContentSize()
             }
 
             // AppKit updates this when focus moves between the list and search.
@@ -266,6 +261,16 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
                 environment.backgroundProminence = backgroundStyle == .emphasized ? .increased : .standard
                 host.rootView = Cell(content: content, environment: environment, detailWidth: detailWidth)
             }
+        }
+
+        func resizeDetail(in outline: NSOutlineView) {
+            guard let detail = expanded?.children.first else { return }
+            let row = outline.row(forItem: detail)
+            guard row >= 0, let cell = outline.view(atColumn: 0, row: row, makeIfNecessary: false) as? HostedCell else { return }
+            let width = outline.frameOfCell(atColumn: 0, row: row).width
+            guard width > 0 else { return }
+            cell.resizeDetail(to: width)
+            outline.noteHeightOfRows(withIndexesChanged: IndexSet(integer: row))
         }
 
         func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
@@ -314,6 +319,8 @@ private final class Item: NSObject {
 private final class ModelOutlineView: NSOutlineView {
     var lineInsets: Binding<EdgeInsets>?
     private var lastInsets: EdgeInsets?
+    var resizeDetail: ((NSOutlineView) -> Void)?
+    private var lastWidth: CGFloat = 0
 
     // Match the SwiftUI sort buttons to the actual summary column, including
     // the disclosure gutter and the user's scrollbar preference.
@@ -328,11 +335,14 @@ private final class ModelOutlineView: NSOutlineView {
         let right = scroll.bounds.width - frame.maxX
         let rtl = userInterfaceLayoutDirection == .rightToLeft
         let insets = EdgeInsets(top: 0, leading: rtl ? right : left, bottom: 0, trailing: rtl ? left : right)
-        guard lastInsets != insets else { return }
+        guard lastInsets != insets || lastWidth != frame.width else { return }
         lastInsets = insets
+        lastWidth = frame.width
+        // Wait for the column to settle before invalidating its wrapped detail row.
         DispatchQueue.main.async { [weak self] in
-            guard let self, lastInsets == insets else { return }
-            lineInsets?.wrappedValue = insets
+            guard let self, lastInsets == insets, lastWidth == frame.width else { return }
+            if lineInsets?.wrappedValue != insets { lineInsets?.wrappedValue = insets }
+            resizeDetail?(self)
         }
     }
 
