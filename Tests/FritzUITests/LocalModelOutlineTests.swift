@@ -145,6 +145,30 @@ import XCTest
         }
     }
 
+    func testReopeningJustCollapsedFamilyDoesNotRestoreSelectionOrDetails() async throws {
+        try await withCatalog(count: 3, layout: .families) { catalog, outline, _ in
+            let family = try XCTUnwrap(outline.item(atRow: 0))
+            catalog.selection = "2"
+            try await self.wait(in: outline) {
+                catalog.selection == "2" && outline.selectedRow >= 0 && outline.numberOfRows == 5
+            }
+            let selectedModel = try XCTUnwrap(outline.item(atRow: outline.selectedRow))
+            XCTAssertTrue(outline.isItemExpanded(selectedModel))
+
+            outline.collapseItem(family)
+            try await self.wait(in: outline) {
+                catalog.selection == nil && outline.selectedRow == -1 && outline.numberOfRows == 1
+            }
+            XCTAssertFalse(outline.isItemExpanded(selectedModel))
+            outline.expandItem(family)
+            try await self.wait(in: outline) { outline.numberOfRows == 4 && outline.isItemExpanded(family) }
+
+            XCTAssertNil(catalog.selection)
+            XCTAssertEqual(outline.selectedRow, -1)
+            XCTAssertFalse(outline.isItemExpanded(selectedModel))
+        }
+    }
+
     func testSelectionRevealsOffscreenDetailsAndSurvivesRegrouping() async throws {
         try await withCatalog(count: 40) { catalog, outline, defaults in
             catalog.selection = "40"

@@ -333,6 +333,20 @@ private final class ModelOutlineView: NSOutlineView {
         }
     }
 
+    override func collapseItem(_ item: Any?, collapseChildren: Bool) {
+        guard let family = item as? Item, family.familyKey != nil else {
+            super.collapseItem(item, collapseChildren: collapseChildren)
+            return
+        }
+        // AppKit retains disclosure state for hidden descendants. Close the
+        // details while they are visible so reopening never selects them again.
+        if selectedRow >= 0, let selected = self.item(atRow: selectedRow) as? Item,
+           family.children.contains(where: { $0 === selected }) {
+            deselectAll(nil)
+        }
+        super.collapseItem(family, collapseChildren: true)
+    }
+
     override func cancelOperation(_ sender: Any?) {
         guard selectedRow >= 0 else { return super.cancelOperation(sender) }
         deselectAll(sender)

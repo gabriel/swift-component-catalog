@@ -26,3 +26,15 @@
 ## Delegated benchmark follow-up for GPT-6 Luna
 
 > Recheck all automatic jobs after the consumer benchmark update on the latest head of gabriel/swift-component-catalog#6 as GPT-6 Luna, working only in /Users/gabe/.codex/worktrees/0185/swift-component-catalog. Keep watching through completion, including if runner-ci is offline. Use longer intervals while blocked and report only meaningful status changes. Diagnose failures, coordinate before editing, fix regressions from this change, commit and push corrections, then recheck any updated head. No local tests, launches, downloads of models, runner changes, merges or deployment. Report the SHA and run links. This follow-up is logged in docs/prompts/20261227102921_model-family-capability-ranking.md.
+
+## Delegated GUI regression fix for GPT-6 Luna
+
+> Please fix the confirmed Hancho #24 macOS regression at ChatWindowTests.swift:306 in the shared swift-component-catalog worktree at /Users/gabe/.codex/worktrees/0185/swift-component-catalog on codex/model-family-capability-ranking. Own only Sources/FritzChatUI/Models/LocalModelOutline.swift and Tests/FritzUITests/LocalModelOutlineTests.swift. Ensure collapsing then immediately reopening the same family cannot restore a selected model or expanded detail row, while preserving explicit disclosure, keyboard selection, transfers and unrelated groups. Add a regression check for this exact round trip. Do not weaken Hancho assertions. No local GUI, app launches or tests. I am logging this prompt and will review, build, commit, push and update the downstream pins. Leave the changes uncommitted and send me the rationale, then resume checking Hancho when I send the next head.
+
+## Selection fix coordination
+
+> I reviewed the in-progress outline edit. Please finish your changes now and leave further edits to me. Check the round-trip test expects isItemExpanded(family) to be true after reopening. A remembered family flag could clear a new selection in another group. I will address that if it remains.
+
+## Delegated disclosure fix recheck for GPT-6 Luna
+
+> Recheck all automatic jobs after the family disclosure regression fix on the latest head of gabriel/swift-component-catalog#6 as GPT-6 Luna, working only in /Users/gabe/.codex/worktrees/0185/swift-component-catalog. Keep watching through completion, including if runner-ci is offline. Use longer intervals while blocked and report only meaningful status changes. Diagnose failures, coordinate before editing, fix regressions from this change, commit and push corrections, then recheck any updated head. No local tests, launches, downloads of models, runner changes, merges or deployment. Report the SHA and run links. This follow-up is logged in docs/prompts/20261227102921_model-family-capability-ranking.md.
