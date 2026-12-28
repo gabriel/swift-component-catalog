@@ -34,7 +34,33 @@ public struct LocalModelRow: Identifiable {
     public let id: String
     let name: String
     let kind: String
-    let family: String
+    private(set) var family: String
+
+    // Some community builds list the repository owner as their family.
+    // Only substitute a family present in this catalog, before filtering it.
+    static func catalogRows(_ rows: [Self]) -> [Self] {
+        let families = Dictionary(rows.map { ($0.familyKey, $0.family) }, uniquingKeysWith: { first, _ in first })
+        return rows.map { row in
+            guard let owner = row.descriptor?.repository?.split(separator: "/").first,
+                  owner.lowercased() == row.familyKey, let version = row.comparison.version,
+                  let range = row.name.range(of: version) else { return row }
+            let prefix = row.name[..<range.lowerBound].trimmingCharacters(in: .whitespaces).lowercased()
+            guard let family = families[prefix] ?? prefix.split(separator: " ").last.flatMap({ families[String($0)] })
+            else { return row }
+            var result = row
+            result.family = family
+            return result
+        }
+    }
+
+    var versionGroup: String {
+        guard let version = comparison.version?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !version.isEmpty else { return "Unversioned" }
+        let major = version.prefix { $0 != "." }
+        guard !major.isEmpty, major.allSatisfy(\.isNumber) else { return version }
+        return "\(major).x"
+    }
+
     var familyKey: String { family.lowercased() }
     let comparison: LocalModelComparison
     var score: LocalModelComparison.Score? { isChat || kind == "LLM" ? comparison.score : nil }

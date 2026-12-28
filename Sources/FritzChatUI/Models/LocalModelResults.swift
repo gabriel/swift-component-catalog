@@ -78,20 +78,31 @@ struct LocalModelSort: SortComparator, Codable {
 /// Compute one inventory for both layouts. Filtering before ranking keeps
 /// picks relevant and ensures a random choice can never escape the results.
 struct LocalModelResults {
+    struct Version: Hashable, Codable {
+        let family: String
+        let title: String
+    }
+
     struct Group: Identifiable {
-        enum ID: Hashable { case picks, models, family(String) }
+        enum ID: Hashable { case picks, models, family(String), version(Version) }
         let id: ID
         let title: String?
         let rows: [LocalModelRow]
         var collapsed = false
+        var versions: [Group] = []
+
+        var visibleRows: [LocalModelRow] {
+            if collapsed { return [] }
+            return versions.isEmpty ? rows : versions.filter { !$0.collapsed }.flatMap(\.rows)
+        }
     }
 
     let groups: [Group]
-    var rows: [LocalModelRow] { groups.filter { !$0.collapsed }.flatMap(\.rows) }
+    var rows: [LocalModelRow] { groups.flatMap(\.visibleRows) }
 
     init(_ rows: [LocalModelRow], hardware: LocalModelHardware, layout: LocalModelLayout = .list,
          sort: [LocalModelSort] = LocalModelSort.bestFirst, query: String = "", archive: Bool = false,
-         family: String? = nil, collapsedFamilies: Set<String> = [],
+         family: String? = nil, collapsedFamilies: Set<String> = [], collapsedVersions: Set<Version> = [],
          capabilities: Set<String> = [], runnable: Bool = false, abliterated: Bool = false,
          download: DownloadFilter = .all) {
         let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -128,12 +139,20 @@ struct LocalModelResults {
         }
 
         if layout == .families, family == nil {
-            let byFamily = Dictionary(grouping: ordered, by: \.familyKey)
-            var seen = Set<String>()
-            groups = ordered.compactMap { row in
-                let key = row.familyKey
-                guard seen.insert(key).inserted, let family = byFamily[key] else { return nil }
-                return Group(id: .family(key), title: row.family, rows: family, collapsed: collapsedFamilies.contains(key))
+            // Follow the selected sort at every level, in order of first appearance.
+            func grouped(_ rows: [LocalModelRow], by key: (LocalModelRow) -> String) -> [[LocalModelRow]] {
+                var groups = Dictionary(grouping: rows, by: key)
+                return rows.compactMap { groups.removeValue(forKey: key($0)) }
+            }
+            groups = grouped(ordered, by: \.familyKey).map { family in
+                let key = family[0].familyKey
+                let versions = grouped(family, by: \.versionGroup).map { models in
+                    let version = Version(family: key, title: models[0].versionGroup)
+                    return Group(id: .version(version), title: version.title, rows: models,
+                                 collapsed: collapsedVersions.contains(version))
+                }
+                return Group(id: .family(key), title: family[0].family, rows: family,
+                             collapsed: collapsedFamilies.contains(key), versions: versions)
             }
         } else {
             groups = ordered.isEmpty ? [] : [Group(id: .models, title: nil, rows: ordered)]

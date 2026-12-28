@@ -50,6 +50,7 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
     @State private var requiredCapabilities: Set<String> = []
     @AppStorage("localModels.layout") private var layout: LocalModelLayout = .list
     @AppStorage("localModels.collapsedFamilies") private var collapsedData: Data?
+    @AppStorage("localModels.collapsedVersions") private var collapsedVersionData: Data?
     @AppStorage("localModels.sortOrder") private var localSortData: Data?
     @AppStorage("localModels.downloadFilter") private var downloadFilter: DownloadFilter = .all
     @AppStorage("localModels.runnableOnly") private var runnableOnly = false
@@ -66,7 +67,7 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
                 @ViewBuilder kinds: () -> Kinds = { EmptyView() },
                 @ViewBuilder actions: @escaping (String) -> Actions = { _ in EmptyView() },
                 @ViewBuilder details: @escaping (String) -> Details) {
-        self.rows = rows
+        self.rows = LocalModelRow.catalogRows(rows)
         self._selection = selection
         self.capabilities = capabilities ?? Set(rows.flatMap(\.capabilities))
         self.allowsDownloadFilters = allowsDownloadFilters
@@ -88,6 +89,11 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
         nonmutating set { collapsedData = try? JSONEncoder().encode(newValue.sorted()) }
     }
 
+    private var collapsedVersions: Set<LocalModelResults.Version> {
+        get { collapsedVersionData.flatMap { try? JSONDecoder().decode(Set<LocalModelResults.Version>.self, from: $0) } ?? [] }
+        nonmutating set { collapsedVersionData = try? JSONEncoder().encode(newValue) }
+    }
+
     // No preference means Score. An explicitly saved empty array selects
     // For This Mac. Existing saved column choices keep their direction.
     private var sortOrder: [LocalModelSort] {
@@ -107,7 +113,7 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
         let sort = sortOrder
         let results = LocalModelResults(rows, hardware: hardware, layout: layout, sort: sort, query: query,
             archive: showingArchive, family: focusedFamily, collapsedFamilies: collapsedFamilies,
-            capabilities: requiredCapabilities, runnable: runnableOnly && allowsDownloadFilters,
+            collapsedVersions: collapsedVersions, capabilities: requiredCapabilities, runnable: runnableOnly && allowsDownloadFilters,
             abliterated: abliteratedOnly && allowsDownloadFilters, download: allowsDownloadFilters ? downloadFilter : .all)
         let ids = results.rows.map(\.id)
         VStack(spacing: 0) {
@@ -144,7 +150,7 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
                     }
                 }
                 .labelsHidden().pickerStyle(.segmented)
-                .help("Show a single list or group the same results by family")
+                .help("Show a single list or group models by family and major version")
             }
             ToolbarItemGroup(placement: .primaryAction) {
                 if let refreshCatalog {
@@ -212,18 +218,31 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
     private func list(_ results: LocalModelResults, sort: LocalModelSort?) -> some View {
         LocalModelOutline(groups: results.groups, selection: $selection, lineInsets: $lineInsets,
                           detailHeight: detailSize?.id == selection ? detailSize?.height : nil,
-                          setFamilyCollapsed: { key, collapsed in
-            if collapsed { collapsedFamilies.insert(key) }
-            else { collapsedFamilies.remove(key) }
+                          setCollapsed: { id, collapsed in
+            switch id {
+            case .family(let key):
+                if collapsed { collapsedFamilies.insert(key) }
+                else { collapsedFamilies.remove(key) }
+            case .version(let key):
+                if collapsed { collapsedVersions.insert(key) }
+                else { collapsedVersions.remove(key) }
+            case .picks, .models: break
+            }
         }) { item in
             switch item {
             case let .heading(id, title, count):
                 HStack(spacing: 6) {
+                    if case .family = id {
+                        Image(systemName: "folder").foregroundStyle(.secondary).accessibilityHidden(true)
+                    }
                     Text(title).accessibilityAddTraits(.isHeader)
                     if id == .picks {
                         Text("· Passed all 3 chat checks").fontWeight(.regular).foregroundStyle(.secondary)
-                    } else {
+                    } else if case .models = id {
                         Text(count, format: .number).foregroundStyle(.secondary)
+                    } else {
+                        Text(count == 1 ? "1 model" : "\(count) models")
+                            .fontWeight(.regular).foregroundStyle(.secondary)
                     }
                     if case .family = id {
                         Spacer()
@@ -386,8 +405,11 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
             Button("Clear Filters", action: clearFilters)
             Divider()
         }
-        if layout == .families && !collapsedFamilies.isEmpty {
-            Button("Expand All Families") { collapsedFamilies.removeAll() }
+        if layout == .families && (!collapsedFamilies.isEmpty || !collapsedVersions.isEmpty) {
+            Button("Expand All Families") {
+                collapsedFamilies.removeAll()
+                collapsedVersions.removeAll()
+            }
         }
         Toggle("Archived Models", isOn: $showingArchive)
         if !capabilities.isEmpty { Menu("Capabilities") { localCapabilityOptions } }

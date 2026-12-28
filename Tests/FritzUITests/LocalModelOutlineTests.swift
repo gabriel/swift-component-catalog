@@ -15,7 +15,7 @@ import XCTest
         }
 
         static func row(_ number: Int, downloaded: UInt64? = nil) -> LocalModelRow {
-            LocalModelRow(id: "\(number)", name: "Model \(number)", help: "", descriptor: nil,
+            LocalModelRow(id: "\(number)", name: "Model 1.\(number)", help: "", descriptor: nil,
                           status: nil, isRunning: false, installed: false,
                           download: downloaded.map { .downloading(downloaded: $0, total: 100) })
         }
@@ -73,7 +73,7 @@ import XCTest
             }
             return nil
         }
-        let expected = count + (layout == .families ? 1 : 0)
+        let expected = count + (layout == .families ? 2 : 0)
         try await wait(in: host) { findOutline(in: host)?.numberOfRows == expected }
         try await perform(catalog, XCTUnwrap(findOutline(in: host)), defaults)
     }
@@ -101,16 +101,19 @@ import XCTest
     func testDisclosureAndSelectionShareOneDetailAndSkipHeadings() async throws {
         try await withCatalog(count: 3, layout: .families) { catalog, outline, _ in
             let heading = try XCTUnwrap(outline.item(atRow: 0))
-            let first = try XCTUnwrap(outline.item(atRow: 1))
-            let second = try XCTUnwrap(outline.item(atRow: 2))
+            let version = try XCTUnwrap(outline.item(atRow: 1))
+            let first = try XCTUnwrap(outline.item(atRow: 2))
+            let second = try XCTUnwrap(outline.item(atRow: 3))
             XCTAssertEqual(outline.delegate?.outlineView?(outline, shouldSelectItem: heading), false)
-            XCTAssertFalse(outline.frameOfOutlineCell(atRow: 0).isEmpty)
-            XCTAssertFalse(outline.frameOfOutlineCell(atRow: 1).isEmpty)
-            XCTAssertGreaterThan(outline.frameOfCell(atColumn: 0, row: 1).width, 700)
+            XCTAssertEqual(outline.delegate?.outlineView?(outline, shouldSelectItem: version), false)
+            XCTAssertEqual(outline.level(forItem: version), 1)
+            XCTAssertEqual(outline.level(forItem: first), 2)
+            for row in 0...2 { XCTAssertFalse(outline.frameOfOutlineCell(atRow: row).isEmpty) }
+            XCTAssertGreaterThan(outline.frameOfCell(atColumn: 0, row: 2).width, 700)
 
             outline.expandItem(first)
-            try await self.wait(in: outline) { catalog.selection == "1" && outline.selectedRow == 1 }
-            let detail = try XCTUnwrap(outline.item(atRow: 2))
+            try await self.wait(in: outline) { catalog.selection == "1" && outline.selectedRow == 2 }
+            let detail = try XCTUnwrap(outline.item(atRow: 3))
             XCTAssertEqual(outline.delegate?.outlineView?(outline, shouldSelectItem: detail), false)
             XCTAssertEqual(outline.level(forItem: detail), outline.level(forItem: first) + 1)
 
@@ -123,12 +126,12 @@ import XCTest
             try await self.wait(in: outline) { catalog.selection == "2" && outline.isItemExpanded(second) }
             XCTAssertFalse(outline.isItemExpanded(first))
             XCTAssertTrue(outline.isItemExpanded(heading))
-            XCTAssertEqual(outline.selectedRow, 2)
-            XCTAssertEqual(outline.numberOfRows, 5)
+            XCTAssertEqual(outline.selectedRow, 3)
+            XCTAssertEqual(outline.numberOfRows, 6)
 
             outline.collapseItem(second)
             try await self.wait(in: outline) { catalog.selection == nil && outline.selectedRow == -1 }
-            XCTAssertEqual(outline.numberOfRows, 4)
+            XCTAssertEqual(outline.numberOfRows, 5)
         }
     }
 
@@ -136,7 +139,7 @@ import XCTest
         try await withCatalog(count: 3, layout: .families) { catalog, outline, defaults in
             let family = try XCTUnwrap(outline.item(atRow: 0))
             catalog.selection = "2"
-            try await self.wait(in: outline) { outline.numberOfRows == 5 && outline.selectedRow == 2 }
+            try await self.wait(in: outline) { outline.numberOfRows == 6 && outline.selectedRow == 3 }
             outline.collapseItem(family)
             try await self.wait(in: outline) {
                 catalog.selection == nil && outline.selectedRow == -1 && outline.numberOfRows == 1
@@ -148,7 +151,7 @@ import XCTest
             defaults.set(LocalModelLayout.families.rawValue, forKey: "localModels.layout")
             try await self.wait(in: outline) { outline.numberOfRows == 1 }
             outline.expandItem(try XCTUnwrap(outline.item(atRow: 0)))
-            try await self.wait(in: outline) { outline.numberOfRows == 5 }
+            try await self.wait(in: outline) { outline.numberOfRows == 6 }
             XCTAssertNil(catalog.selection)
             XCTAssertEqual(outline.selectedRow, -1)
         }
@@ -159,7 +162,7 @@ import XCTest
             let family = try XCTUnwrap(outline.item(atRow: 0))
             catalog.selection = "2"
             try await self.wait(in: outline) {
-                catalog.selection == "2" && outline.selectedRow >= 0 && outline.numberOfRows == 5
+                catalog.selection == "2" && outline.selectedRow >= 0 && outline.numberOfRows == 6
             }
             let selectedModel = try XCTUnwrap(outline.item(atRow: outline.selectedRow))
             XCTAssertTrue(outline.isItemExpanded(selectedModel))
@@ -170,7 +173,7 @@ import XCTest
             }
             XCTAssertFalse(outline.isItemExpanded(selectedModel))
             outline.expandItem(family)
-            try await self.wait(in: outline) { outline.numberOfRows == 4 && outline.isItemExpanded(family) }
+            try await self.wait(in: outline) { outline.numberOfRows == 5 && outline.isItemExpanded(family) }
 
             XCTAssertNil(catalog.selection)
             XCTAssertEqual(outline.selectedRow, -1)
@@ -187,11 +190,11 @@ import XCTest
                 return detail.height >= catalog.detailHeight && outline.visibleRect.maxY >= detail.maxY
             }
             defaults.set(LocalModelLayout.families.rawValue, forKey: "localModels.layout")
-            try await self.wait(in: outline) { outline.numberOfRows == 42 && outline.selectedRow == 40 }
+            try await self.wait(in: outline) { outline.numberOfRows == 43 && outline.selectedRow == 41 }
             XCTAssertEqual(catalog.selection, "40")
-            XCTAssertTrue(outline.isItemExpanded(outline.item(atRow: 40)))
+            XCTAssertTrue(outline.isItemExpanded(outline.item(atRow: 41)))
             outline.cancelOperation(nil)
-            try await self.wait(in: outline) { catalog.selection == nil && outline.numberOfRows == 41 }
+            try await self.wait(in: outline) { catalog.selection == nil && outline.numberOfRows == 42 }
         }
     }
 

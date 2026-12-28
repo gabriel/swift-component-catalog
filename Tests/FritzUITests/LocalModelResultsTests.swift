@@ -13,12 +13,13 @@ final class LocalModelResultsTests: XCTestCase {
                      installed: Bool = false, running: Bool = false, capabilities: [String] = [],
                      category: AIModelCategory = .llm, state: LocalModelInstallState? = nil,
                      weights: UInt64? = nil, cache: UInt64? = nil, specs: [String: Any]? = nil,
-                     quantization: String? = nil, sha256: String? = nil) throws -> LocalModelRow {
+                     quantization: String? = nil, sha256: String? = nil, repository: String? = nil) throws -> LocalModelRow {
         var properties: [String: Any] = [
             "id": id, "name": id, "family": family ?? id, "size": memory * 1_000_000_000,
             "memory_gb": memory, "category": category.rawValue, "archived": archived,
             "license_url": "https://example.com/license", "capabilities": capabilities,
         ]
+        if let repository { properties["repository"] = repository }
         if let specs { properties["model_specs"] = specs }
         if let sha256 { properties["sha256"] = sha256 }
         if let quantization { properties["quantization"] = quantization }
@@ -183,6 +184,37 @@ final class LocalModelResultsTests: XCTestCase {
         XCTAssertEqual(partial.comparison.version, "4")
         XCTAssertEqual(partial.comparison.activeParametersB, 3)
         XCTAssertNil(partial.score?.reference)
+    }
+
+    func testPublisherBuildsJoinTheRecognizedFamilyBeforeFiltering() throws {
+        let rows = try LocalModelRow.catalogRows([
+            row("Qwen4 7B", family: "Qwen"),
+            row("Publisher Qwen4 9B", family: "Publisher", repository: "Publisher/Qwen4-GGUF"),
+            row("Qwen4 12B", family: "Separate family", repository: "Publisher/Other-GGUF"),
+        ])
+        let results = LocalModelResults(rows, hardware: mac, layout: .families, query: "Publisher")
+        XCTAssertEqual(results.groups.map(\.title), ["Qwen"])
+        XCTAssertEqual(results.groups.first?.versions.map(\.title), ["4.x"])
+        XCTAssertEqual(rows.last?.family, "Separate family")
+    }
+
+    func testFamilyVersionsGroupMajorReleasesAndOnlyShuffleVisibleModels() throws {
+        let rows = try [
+            row("Qwen4 7B", family: "Qwen"), row("Qwen 4.1 9B", family: "Qwen"),
+            row("Qwen3.8 4B", family: "Qwen"), row("QwQ", family: "Qwen"),
+            row("Gemma 4 8B", family: "Gemma"), row("Minico", family: "Minico", specs: ["version": "M2"]),
+        ]
+        let results = LocalModelResults(rows, hardware: mac, layout: .families,
+            sort: [.init(column: .version, order: .reverse)],
+            collapsedVersions: [.init(family: "qwen", title: "4.x")])
+        let qwen = try XCTUnwrap(results.groups.first { $0.id == .family("qwen") })
+        XCTAssertEqual(qwen.versions.map(\.title), ["4.x", "3.x", "Unversioned"])
+        XCTAssertEqual(qwen.versions[0].rows.map(\.name), ["Qwen 4.1 9B", "Qwen4 7B"])
+        XCTAssertEqual(Set(results.rows.map(\.name)), ["Qwen3.8 4B", "QwQ", "Gemma 4 8B", "Minico"])
+        XCTAssertEqual(results.groups.first { $0.id == .family("minico") }?.versions.first?.title, "M2")
+        let filtered = LocalModelResults(rows, hardware: mac, layout: .families, query: "9B")
+        XCTAssertEqual(filtered.groups.flatMap(\.versions).map(\.title), ["4.x"])
+        XCTAssertEqual(filtered.rows.map(\.name), ["Qwen 4.1 9B"])
     }
 
     func testCollapsedFamiliesStayOutOfShuffleAndFocusIsExact() throws {
