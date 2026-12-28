@@ -54,3 +54,7 @@ The screenshot shows a reopened detail row clipped to one line under the install
 ## Delegated PR monitoring
 
 > Monitor the model names and numeric scores revision of gabriel/swift-component-catalog PR #9 through all automatic checks. Diagnose and fix any change-related failures, coordinating with me before edits, then commit, push and recheck any updated head. Do not merge, launch apps or run tests locally. Report the SHA, run link and results. This prompt is logged.
+
+## Delegated checks for the imported model label fix
+
+> Monitor the imported model label fix on gabriel/swift-component-catalog PR #9 again through all checks, including all Mac tests. Coordinate before edits, fix any change-related failures, commit and push and recheck any new head. Do not merge or launch apps or tests locally. Report the final SHA, run link and results. This prompt is logged.

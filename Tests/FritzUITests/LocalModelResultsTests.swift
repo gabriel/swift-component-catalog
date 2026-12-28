@@ -186,6 +186,17 @@ final class LocalModelResultsTests: XCTestCase {
         XCTAssertNil(partial.score?.reference)
     }
 
+    func testImportedCatalogLabelsRetainActiveSizeAndGradeWithoutBorrowingEvidence() {
+        let qwen = LocalModelComparison(name: "Qwen 4 35B (3B-IQ3-XXS)")
+        XCTAssertEqual(qwen.parametersB, 35)
+        XCTAssertEqual(qwen.activeParametersB, 3)
+        XCTAssertEqual(qwen.quantization?.name, "IQ3_XXS")
+        XCTAssertNil(qwen.score.benchmark)
+        let muse = LocalModelComparison(name: "Muse Glimmer 1.5 30B (30B-Q4_K-M)")
+        XCTAssertEqual(muse.activeParametersB, 30)
+        XCTAssertEqual(muse.quantization?.name, "Q4_K_M")
+    }
+
     func testFamilyVersionsGroupMajorReleasesAndOnlyShuffleVisibleModels() throws {
         let rows = try [
             row("Qwen4 7B", family: "Qwen"), row("Qwen 4.1 9B", family: "Qwen"),
