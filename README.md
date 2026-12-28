@@ -30,7 +30,7 @@ Local Models opens with the highest **Score** first. Expand a row to compare the
 
 **Popularity** shows all-time Hugging Face downloads across the source repository. Hover for its name and the snapshot date. All variants in one repository share its count. A dash means unavailable. Sort by **Popularity** for most downloads first or **Download** for file size. Both rankings stay visible in narrow windows.
 
-Select **Families** to browse the tree by family and major version. Expand **Qwen → 4.x** to compare Qwen4 builds. Choose **Show Only** to compare one family across versions, even if it is collapsed. The family menu works in either layout. Return to **All Families** to restore the grouped view. Sort by total or active parameters, quantization or variant using the column headers or the sort menu. Versions stay in model names. Choose **Version** in the sort menu for numeric ordering. The catalog remembers the layout, sort direction and collapsed families and versions.
+Select **Families** to browse the tree by family and major version. Expand **Qwen → 4.x** to compare Qwen4 builds. Click the filter icon on a family to compare its versions, even when collapsed. The family menu works in either layout. Return to **All Families** to restore the grouped view. Sort by total or active parameters, quantization or variant using the **List** column headers or the sort menu. In **Families**, the chosen metric replaces **Est. RAM**. Versions stay in model names. Choose **Version** in the sort menu for numeric ordering. The catalog remembers the layout, sort direction and collapsed families and versions.
 
 ## Example source
 

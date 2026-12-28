@@ -74,13 +74,14 @@ public struct ModelStatusButton: View {
 
     public init(models: [LocalModelStatus], chatModel: LocalModelStatus?, modelWeights: UInt64? = nil,
                 statusName: @escaping (LocalModelStatus) -> String = { $0.name },
-                openLocalModels: @escaping () -> Void,
+                openLocalModels: (() -> Void)? = nil,
                 additionalActions: [Shortcut] = [], selectModel: @escaping (LocalModelStatus) -> Void) {
         self.models = models
         self.chatModel = chatModel
         self.modelWeights = modelWeights
         self.statusName = statusName
-        self.shortcuts = [Shortcut("Local Models", systemImage: "cpu", action: openLocalModels)] + additionalActions
+        let local = openLocalModels.map { Shortcut("Local Models", systemImage: "cpu", action: $0) }
+        self.shortcuts = [local].compactMap { $0 } + additionalActions
         self.selectModel = selectModel
     }
 
@@ -156,21 +157,23 @@ public struct ModelStatusButton: View {
                     MemoryRow(label, weights)
                 }
                 SystemMemoryDetails(memory: systemMemory)
-                VStack(spacing: 8) {
-                    ForEach(shortcuts, id: \.systemImage) { item in
-                        FritzButton(isPrimary: shortcuts.count == 1) {
-                            showingDetails = false
-                            item.action()
-                        } label: {
-                            Label(item.title, systemImage: item.systemImage)
-                                .labelStyle(.titleAndIcon)
-                                .frame(maxWidth: .infinity)
+                if !shortcuts.isEmpty {
+                    VStack(spacing: 8) {
+                        ForEach(shortcuts, id: \.systemImage) { item in
+                            FritzButton(isPrimary: shortcuts.count == 1) {
+                                showingDetails = false
+                                item.action()
+                            } label: {
+                                Label(item.title, systemImage: item.systemImage)
+                                    .labelStyle(.titleAndIcon)
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .accessibilityHint(item.hint)
                         }
-                        .accessibilityHint(item.hint)
                     }
+                    .controlSize(.large)
+                    .modifier(FritzGlassControlGroup())
                 }
-                .controlSize(.large)
-                .modifier(FritzGlassControlGroup())
             }
             .monospacedDigit()
             .frame(minWidth: 270, idealWidth: 320, maxWidth: 380)

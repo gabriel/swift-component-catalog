@@ -108,6 +108,8 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
         localSortData = try? JSONEncoder().encode([sort])
     }
 
+    private var showsTree: Bool { layout == .families && focusedFamily == nil }
+
     public var body: some View {
         let active = rows.lazy.compactMap { $0.cache?.active }.first
         let sort = sortOrder
@@ -118,13 +120,14 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
         let ids = results.rows.map(\.id)
         VStack(spacing: 0) {
             modelFilters
-            LocalModelLine(hardware: hardware, sortedBy: sort.first, width: lineWidth, sort: self.sort)
+            LocalModelLine(hardware: hardware, sortedBy: sort.first, width: lineWidth,
+                           showsTree: showsTree, sort: self.sort)
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { lineWidth = $0 }
                 .padding(lineInsets).padding(.vertical, 6)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Divider()
             list(results, sort: sort.first)
-                // Leave room for the selected row, pinned family header and
+                // Leave room for the selected row, pinned list header and
                 // download controls when the window is close to minimum height.
                 .onGeometryChange(for: Bool.self, of: { $0.size.height < 380 }) { compactBenchmarks = $0 }
                 .overlay {
@@ -231,36 +234,7 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
         }) { item in
             switch item {
             case let .heading(id, title, count):
-                HStack(spacing: 6) {
-                    if case .family = id {
-                        Image(systemName: "folder").foregroundStyle(.secondary).accessibilityHidden(true)
-                    }
-                    Text(title).accessibilityAddTraits(.isHeader)
-                    if id == .picks {
-                        Text("· Passed all 3 chat checks").fontWeight(.regular).foregroundStyle(.secondary)
-                    } else if case .models = id {
-                        Text(count, format: .number).foregroundStyle(.secondary)
-                    } else {
-                        Text(count == 1 ? "1 model" : "\(count) models")
-                            .fontWeight(.regular).foregroundStyle(.secondary)
-                    }
-                    if case .family = id {
-                        Spacer()
-                        Button {
-                            focusedFamily = title
-                        } label: {
-                            HStack(spacing: 3) {
-                                Text("Show Only")
-                                Image(systemName: "chevron.right").imageScale(.small)
-                            }
-                        }
-                        .buttonStyle(.borderless).font(.caption)
-                        .accessibilityLabel("Show Only \(title)")
-                        .help("Show only models in the \(title) family")
-                    }
-                }
-                .font(.callout.weight(.semibold))
-                .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
+                heading(id, title: title, count: count)
             case .model(let row):
                 modelRow(row, sort: sort).id(row.id)
             case .details(let id):
@@ -289,9 +263,49 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
         }
     }
 
+    private func heading(_ id: LocalModelResults.Group.ID, title: String, count: Int) -> some View {
+        let total = count == 1 ? "1 model" : "\(count) models"
+        return HStack(spacing: 6) {
+            switch id {
+            case .family:
+                Image(systemName: "folder.fill").foregroundStyle(.tint).accessibilityHidden(true)
+                Text(title).font(.body.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                Text(count, format: .number).font(.caption).foregroundStyle(.secondary)
+                    .padding(.horizontal, 6).padding(.vertical, 1)
+                    .background(.quaternary, in: Capsule())
+                    .accessibilityLabel(total)
+                Spacer()
+                Button {
+                    focusedFamily = title
+                } label: {
+                    Image(systemName: "line.3.horizontal.decrease.circle")
+                        .font(.body).frame(width: 26, height: 26).contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Show Only \(title)")
+                .help("Show only models in the \(title) family")
+            case .version:
+                Text(title).font(.callout.weight(.medium)).foregroundStyle(.secondary)
+                    .accessibilityAddTraits(.isHeader).accessibilityValue(total).help(total)
+            case .picks, .models:
+                Text(title).accessibilityAddTraits(.isHeader)
+                if id == .picks {
+                    Text("· Passed all 3 chat checks").fontWeight(.regular).foregroundStyle(.secondary)
+                } else {
+                    Text(count, format: .number).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .font(.callout.weight(.semibold))
+        .lineLimit(1)
+        .padding(.leading, showsTree ? 4 : 0)
+        .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
+    }
+
     private func modelRow(_ row: LocalModelRow, sort: LocalModelSort?) -> some View {
         let expanded = selection == row.id
-        return LocalModelLine(row: row, hardware: hardware, sortedBy: sort, width: lineWidth, expanded: expanded)
+        return LocalModelLine(row: row, hardware: hardware, sortedBy: sort, width: lineWidth,
+                              showsTree: showsTree, expanded: expanded)
             .frame(minHeight: 26)
             .contextMenu {
                 Button(expanded ? "Collapse Details" : "Show Details") {
@@ -340,7 +354,7 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .overlay(alignment: .bottom) { Divider().accessibilityHidden(true) }
+        .overlay(alignment: .bottom) { if !showsTree { Divider().accessibilityHidden(true) } }
     }
 
     private var familyFilter: some View {
