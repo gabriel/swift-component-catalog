@@ -29,3 +29,11 @@ The screenshot shows the toolbar percentage, tooltip and Model Status popover on
 ## Native popover interaction
 
 > Recheck Catalog PR #8 after the native gallery adopted the panel-scoped click used by Fritz snapshots. Monitor every job to completion and report the SHA and run URL. Coordinate before any changes. Do not merge, launch apps or run tests locally.
+
+## Merge request
+
+> merge both
+
+### Delegated verification
+
+> Monitor Catalog PR #8 after logging the merge request. Report the updated head and all check results as soon as they complete. Once I merge, verify the run on the resulting main commit and send its URL and result. Coordinate with me on any failures before editing. Do not merge, launch apps or run tests locally.
