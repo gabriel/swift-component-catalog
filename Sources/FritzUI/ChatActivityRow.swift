@@ -84,12 +84,14 @@ private struct ChatActivityItem<Details: View>: View {
     let activity: ChatActivity
     @ViewBuilder let details: () -> Details
     @State private var showsDetails = false
+    @State private var isHovered = false
 
     var body: some View {
         Group {
             if activity.hasDetails {
                 Button { showsDetails = true } label: { label }
                     .buttonStyle(FritzButtonStyle(.inline))
+                    .onHover { isHovered = $0 }
                     .help("Show tool arguments and result")
                     .popover(isPresented: $showsDetails) {
                         details()
@@ -110,7 +112,7 @@ private struct ChatActivityItem<Details: View>: View {
                 .accessibilityHidden(true)
 
             Text(activity.detail.map { "\(activity.title) · \($0)" } ?? activity.title)
-                .foregroundStyle(activity.status == .running ? Color.primary : .secondary)
+                .foregroundStyle(activity.status == .running || isHovered ? Color.primary : .secondary)
                 .truncationMode(.middle)
 
             if activity.status == .interrupted || activity.status == .failed {
@@ -118,6 +120,13 @@ private struct ChatActivityItem<Details: View>: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize()
+                    .accessibilityHidden(true)
+            }
+
+            if activity.hasDetails {
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(isHovered ? .secondary : .tertiary)
                     .accessibilityHidden(true)
             }
         }
@@ -132,7 +141,7 @@ private struct ChatActivityItem<Details: View>: View {
         switch activity.status {
         case .running: .primary
         case .completed, .interrupted: .secondary
-        case .failed: .orange
+        case .failed: FritzStatusColor.warning
         }
     }
 }

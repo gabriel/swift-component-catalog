@@ -84,7 +84,7 @@ public struct ServiceSettingsView: View {
       : configuration.starting ? "clock.fill" : "exclamationmark.triangle.fill"
   }
   private var serviceStatusColor: Color {
-    configuration.connected ? .green : configuration.starting ? .secondary : .red
+    configuration.connected ? FritzStatusColor.success : configuration.starting ? .secondary : FritzStatusColor.failure
   }
   private var workerStatusText: String { configuration.workerStatus }
   private var apiEndpoint: String { configuration.endpoint }

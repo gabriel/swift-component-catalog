@@ -36,6 +36,16 @@ import XCTest
                 name: "search-empty", title: nil, scheme: scheme, width: 940, height: 640)
             try await render(ChatSurface(chat: SampleChat(populated: false)),
                              name: "conversation-empty", title: "New Chat", scheme: scheme)
+            try await render(ModelPickerContent(models: SamplePicker.models, selectedModelID: "coast",
+                                                selectModel: { _ in }, initialSearchText: "No match"),
+                             name: "modelPicker-empty", title: "Model Picker", scheme: scheme, width: 440, height: 380)
+            let provider = ProviderPickerItem(id: "sample", value: 0, name: "Sample", categoryIDs: [])
+            try await render(ProviderPickerContent(selection: provider, initialSearchText: "No match",
+                                                   categories: [.all], providers: [provider], onSelect: { _ in }),
+                             name: "providerPicker-empty", title: "Provider Picker", scheme: scheme, width: 500, height: 420)
+            let history = SampleWorkspace().project.history
+            try await render(ChatHistoryPopover(canSwitch: true, load: { history }, select: { _ in }, update: { _, _ in }),
+                             name: "history", title: "Previous Chats", scheme: scheme, width: 360, height: 360)
             let workspace = SampleWorkspace()
             for inline in [false, true] {
                 workspace.showsThreads = inline
@@ -58,6 +68,38 @@ import XCTest
                 }
             }
             try await renderInlineSetup(models: models, scheme: scheme)
+        }
+    }
+
+    func testIdleModelStatusOpensTheMemoryBreakdown() async throws {
+        let status = ModelStatusButton(models: [], chatModel: nil, openLocalModels: {}, additionalActions: [
+            .init("Remote Models", systemImage: "cloud") {},
+            .init("Orchestration", systemImage: OrchestrationButton.systemImage) {},
+        ]) { _ in XCTFail("No model is running") }
+        for scheme in [ColorScheme.light, .dark] {
+            let appearance = scheme == .dark ? "dark" : "light"
+            try await withPanel(status, name: "model-status", title: "Model Status", scheme: scheme,
+                                width: 360, height: 88) { window in
+                try await verify(window, label: "model-status-\(appearance)")
+                // Dispatch the click only to the centered control in this nonactivating panel.
+                let rect = window.contentLayoutRect
+                let point = NSPoint(x: rect.midX, y: rect.midY)
+                for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                    let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                        context: nil, eventNumber: 0, clickCount: 1, pressure: 0))
+                    window.sendEvent(event)
+                }
+
+                let deadline = ContinuousClock.now + .seconds(3)
+                while window.childWindows?.contains(where: \.isVisible) != true, ContinuousClock.now < deadline {
+                    try await Task.sleep(for: .milliseconds(20))
+                }
+                let popover = try XCTUnwrap(window.childWindows?.first(where: \.isVisible),
+                                            "Expected Model Status to open a popover in \(appearance) mode")
+                try await Task.sleep(for: .milliseconds(200))
+                try await verify(popover, label: "model-status-popover-\(appearance)")
+            }
         }
     }
 

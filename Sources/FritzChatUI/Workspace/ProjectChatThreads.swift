@@ -197,6 +197,10 @@ public struct ProjectChatThreads<Project: ChatThreadProject>: View {
     private func chatRow(_ chat: Project.Thread) -> some View {
         HStack {
             Text(chat.title).lineLimit(1)
+            if respondingChat == chat.id {
+                Spacer(minLength: 2)
+                ProgressView().controlSize(.mini).accessibilityLabel("Responding")
+            }
             if chat.archived {
                 Spacer(minLength: 2)
                 Button("Restore Chat", systemImage: "arrow.uturn.backward") {

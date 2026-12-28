@@ -84,18 +84,12 @@ public struct ModelStatusButton: View {
         self.selectModel = selectModel
     }
 
-    @State private var freeMemory: UInt64?
-    private let totalMemory = ProcessInfo.processInfo.physicalMemory
+    @State private var systemMemory: LocalModelHardware.MemoryStatus?
 
     public var body: some View {
-        let percentFree = freeMemory.map {
-            (Double($0) / Double(totalMemory)).formatted(.percent.precision(.fractionLength(0)))
-        }
-        let free = freeMemory.map(memorySize) ?? "—"
-        let total = memorySize(totalMemory)
         let weights = modelWeights.flatMap { $0 > 0 ? memorySize($0) : nil }
-        let spokenFree = percentFree.map { "\($0) free (\(free))" } ?? "Free memory unavailable"
-        let spokenMemory = "\(spokenFree), \(total) total" + (weights.map { ", \($0) estimated model weights" } ?? "")
+        let spokenMemory = (systemMemory?.summary ?? "Memory information unavailable")
+            + (weights.map { ", \($0) estimated model weights" } ?? "")
         let active = models.contains { $0.phase == .loaded || $0.phase == .running }
         let status = models.map { model in
             let buffers = model.memory.map { ", \(memorySize($0.bufferBytes)) model buffers" } ?? ""
@@ -110,7 +104,7 @@ public struct ModelStatusButton: View {
                 if let model = chatModel ?? models.first {
                     Image(systemName: active ? "circle.fill" : "clock.fill")
                         .font(.caption)
-                        .foregroundStyle(active ? Color.green : Color.orange)
+                        .foregroundStyle(active ? FritzStatusColor.success : FritzStatusColor.warning)
                     Text(model.toolbarName)
                         .lineLimit(1)
                         .frame(maxWidth: 110)
@@ -119,7 +113,7 @@ public struct ModelStatusButton: View {
                 } else {
                     Image(systemName: "memorychip")
                 }
-                Text(percentFree.map { "\($0) free" } ?? "—")
+                Text(systemMemory?.toolbarLabel ?? "—")
             }
             .font(.callout.monospacedDigit())
             .fixedSize()
@@ -161,7 +155,7 @@ public struct ModelStatusButton: View {
                     let label = models.contains { $0.memory != nil } ? "Other weights (est.)" : "Model weights (est.)"
                     MemoryRow(label, weights)
                 }
-                MemoryRow("Free memory", "\(free) / \(total)")
+                SystemMemoryDetails(memory: systemMemory)
                 VStack(spacing: 8) {
                     ForEach(shortcuts, id: \.systemImage) { item in
                         FritzButton(isPrimary: shortcuts.count == 1) {
@@ -184,9 +178,44 @@ public struct ModelStatusButton: View {
         }
         .task {
             while !Task.isCancelled {
-                freeMemory = LocalModelStatus.usedMemoryBytes.map { totalMemory - $0 }
+                systemMemory = LocalModelHardware.memoryStatus
                 try? await Task.sleep(for: .seconds(2))
             }
+        }
+    }
+}
+
+private extension LocalModelHardware.MemoryStatus {
+    var toolbarLabel: String {
+        let percent = availableFraction.formatted(.percent.precision(.fractionLength(0)))
+        return "\(percent) available"
+    }
+
+    var summary: String {
+        "\(toolbarLabel) (\(memorySize(availableBytes)) of \(memorySize(totalBytes)))"
+            + "\n\(memorySize(freeAndCachedBytes)) free or cached, \(memorySize(pageableAppBytes)) in pageable app memory"
+    }
+}
+
+private struct SystemMemoryDetails: View {
+    let memory: LocalModelHardware.MemoryStatus?
+
+    var body: some View {
+        if let memory {
+            VStack(spacing: 7) {
+                MemoryRow("Available memory", "\(memorySize(memory.availableBytes)) / \(memorySize(memory.totalBytes))")
+                    .fontWeight(.medium)
+                    .help("Includes memory macOS can reclaim by discarding caches or paging out app data.")
+                Group {
+                    MemoryRow("Free and cached", memorySize(memory.freeAndCachedBytes))
+                        .help("Includes file caches and other memory macOS can discard.")
+                    MemoryRow("Pageable app memory", memorySize(memory.pageableAppBytes))
+                        .help("Memory in use that macOS can compress or move to disk.")
+                }
+                .foregroundStyle(.secondary)
+            }
+        } else {
+            MemoryRow("Available memory", "— / \(memorySize(ProcessInfo.processInfo.physicalMemory))")
         }
     }
 }

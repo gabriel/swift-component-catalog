@@ -1,6 +1,7 @@
 import SwiftUI
 
 public struct ChatUserMessage: View {
+    @Environment(\.colorScheme) private var colorScheme
     let content: String
 
     public init(content: String) {
@@ -18,7 +19,7 @@ public struct ChatUserMessage: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
                     .background(
-                        Color.primary.opacity(0.055),
+                        Color.primary.opacity(colorScheme == .dark ? 0.11 : 0.055),
                         in: RoundedRectangle(cornerRadius: 16, style: .continuous)
                     )
             }
@@ -44,7 +45,7 @@ public struct ChatErrorMessage: View {
     public var body: some View {
         HStack(alignment: .top, spacing: 9) {
             Image(systemName: "exclamationmark.circle.fill")
-                .foregroundStyle(.red)
+                .foregroundStyle(FritzStatusColor.failure)
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 5) {

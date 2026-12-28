@@ -1,5 +1,6 @@
 import SwiftUI
 
+/// Wraps subviews onto new rows and centers each one within its row.
 public struct WrappingHStackLayout: Layout {
   private let horizontalSpacing: CGFloat
   private let verticalSpacing: CGFloat
@@ -39,6 +40,15 @@ public struct WrappingHStackLayout: Layout {
     var y: CGFloat = 0
     var rowHeight: CGFloat = 0
     var contentWidth: CGFloat = 0
+    var heights: [CGFloat] = []
+    var rowStart = 0
+
+    func centerRow() {
+      for index in rowStart..<items.count {
+        items[index].origin.y += (rowHeight - heights[index]) / 2
+      }
+      rowStart = items.count
+    }
 
     for subview in subviews {
       // Move whole items to the next line. Only wrap within an item if
@@ -50,15 +60,18 @@ public struct WrappingHStackLayout: Layout {
         size = subview.sizeThatFits(proposal)
       }
       if x > 0, x + size.width > availableWidth {
+        centerRow()
         x = 0
         y += rowHeight + verticalSpacing
         rowHeight = 0
       }
       items.append((CGPoint(x: x, y: y), proposal))
+      heights.append(size.height)
       contentWidth = max(contentWidth, x + size.width)
       x += size.width + horizontalSpacing
       rowHeight = max(rowHeight, size.height)
     }
+    centerRow()
     return (
       CGSize(width: availableWidth.isFinite ? availableWidth : contentWidth, height: y + rowHeight),
       items

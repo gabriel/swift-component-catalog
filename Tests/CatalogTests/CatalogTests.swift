@@ -1,6 +1,7 @@
 @testable import ComponentCatalog
 import FritzChatCore
 import FritzModelCore
+import SwiftUI
 @testable import FritzUI
 import XCTest
 
@@ -9,6 +10,26 @@ import XCTest
         let matches = Example.allCases.filter { $0.info.matches("  fritzUI    USAGEfooter ") }
         XCTAssertEqual(matches, [.messages])
         XCTAssertTrue(Example.allCases.filter { $0.info.matches("Bonsplit Markdown") }.isEmpty)
+    }
+
+    func testStatusTextMeetsContrastOnContentAndWindowBackgrounds() {
+        for scheme in [ColorScheme.light, .dark] {
+            var environment = EnvironmentValues()
+            environment.colorScheme = scheme
+            for background in [FritzWindowStyle.contentBackground, FritzWindowStyle.workspaceBackground] {
+                let surface = luminance(background, environment)
+                for status in [FritzStatusColor.success, FritzStatusColor.warning, FritzStatusColor.failure] {
+                    let text = luminance(status, environment)
+                    let contrast = (max(text, surface) + 0.05) / (min(text, surface) + 0.05)
+                    XCTAssertGreaterThanOrEqual(contrast, 4.5, "\(status) on \(background) in \(scheme)")
+                }
+            }
+        }
+    }
+
+    private func luminance(_ color: Color, _ environment: EnvironmentValues) -> Float {
+        let value = color.resolve(in: environment)
+        return 0.2126 * value.linearRed + 0.7152 * value.linearGreen + 0.0722 * value.linearBlue
     }
 
     func testTabsStartWithDocumentsAndTwoPopulatedPanes() {

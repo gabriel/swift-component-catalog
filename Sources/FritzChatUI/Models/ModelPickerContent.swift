@@ -4,6 +4,7 @@ import SwiftUI
 /// supplies its own filters and extra actions, if it has any.
 public struct ModelPickerContent<Value, Actions: View, Filters: View>: View {
   @Environment(\.fritzPickerStyle) private var style
+  @Environment(\.dismiss) private var dismiss
   @State private var searchText = ""
   @FocusState private var isSearchFocused: Bool
   private let models: [ModelPickerItem<Value>]
@@ -50,6 +51,9 @@ public struct ModelPickerContent<Value, Actions: View, Filters: View>: View {
       showsUnfilteredSections
       ? sections.flatMap(\.models)
       : ModelPickerData<Value>.search(models, query: query)
+    let matchingDefault = defaultModel.flatMap {
+      ModelPickerData<Value>.search([$0], query: query).first
+    }
     let showsSourceName =
       Set(
         visibleModels.map { $0.displayProvider.displayName }
@@ -64,6 +68,11 @@ public struct ModelPickerContent<Value, Actions: View, Filters: View>: View {
           .textFieldStyle(.plain)
           .font(.body)
           .focused($isSearchFocused)
+          .onSubmit {
+            guard !query.isEmpty, let model = matchingDefault ?? visibleModels.first else { return }
+            selectModel(model)
+            dismiss()
+          }
         Button("Clear search", systemImage: "xmark.circle.fill") {
           searchText = ""
           isSearchFocused = true
@@ -89,8 +98,14 @@ public struct ModelPickerContent<Value, Actions: View, Filters: View>: View {
 
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 2) {
-          if let defaultModel, !ModelPickerData<Value>.search([defaultModel], query: query).isEmpty {
-            ChatModelPickerListRow(model: defaultModel, selectedModelID: selectedModelID,
+          if matchingDefault == nil && visibleModels.isEmpty {
+            Text(showsUnfilteredSections ? "No models available" : "No matching models")
+              .foregroundStyle(.secondary)
+              .frame(maxWidth: .infinity)
+              .padding(.top, 48)
+          }
+          if let matchingDefault {
+            ChatModelPickerListRow(model: matchingDefault, selectedModelID: selectedModelID,
               showsSourceName: false, selectModel: selectModel)
           }
           if showsUnfilteredSections {

@@ -203,7 +203,7 @@ public struct ModelsProviderEditor<Store: ModelsProviderStore, Runtime: ModelsRu
                     stopDownload: { useAfterInstall = nil; nativeModel.stopDownload() },
                     submit: submit) {
                         if let duplicateConnection { duplicateWarning(duplicateConnection) }
-                        if let error { Text(error).foregroundStyle(.red).textSelection(.enabled) }
+                        if let error { Text(error).foregroundStyle(FritzStatusColor.failure).textSelection(.enabled) }
                     }
             } else {
                 ModelProviderEditor(
@@ -327,13 +327,13 @@ public struct ModelsProviderEditor<Store: ModelsProviderStore, Runtime: ModelsRu
                 } footer: {
                     if initialModel != nil {
                         Text(nativeModel.selectedModel.downloadSummary)
-                            .foregroundStyle(LocalModelHardware.current.memoryGB < nativeModel.selectedModel.memoryGB ? .orange : .secondary)
+                            .foregroundStyle(LocalModelHardware.current.memoryGB < nativeModel.selectedModel.memoryGB ? FritzStatusColor.warning : .secondary)
                     }
                     switch nativeModel.state {
                     case .installed:
                         if initialModel != nil { Label("Downloaded", systemImage: "checkmark.circle") }
                     case .checking: Text("Checking…")
-                    case .failed(let message): Text(message).foregroundStyle(.red)
+                    case .failed(let message): Text(message).foregroundStyle(FritzStatusColor.failure)
                     case .available: Text("Not installed")
                     case let .downloading(downloaded, total, bytesPerSecond):
                         ModelDownloadProgress(downloaded: downloaded, total: total, bytesPerSecond: bytesPerSecond)
@@ -364,7 +364,7 @@ public struct ModelsProviderEditor<Store: ModelsProviderStore, Runtime: ModelsRu
                             }
                         }
                     }
-                    if let error { Text(error).foregroundStyle(.red).textSelection(.enabled) }
+                    if let error { Text(error).foregroundStyle(FritzStatusColor.failure).textSelection(.enabled) }
                 }
                 if nativeModel.state == .installed || localSession.status != .stopped {
                     localRuntimeSection
@@ -406,7 +406,7 @@ public struct ModelsProviderEditor<Store: ModelsProviderStore, Runtime: ModelsRu
                 HStack(spacing: 8) {
                     Text(localSession.displayTitle)
                         .monospacedDigit()
-                        .foregroundStyle(status == .running ? .green : .secondary)
+                        .foregroundStyle(status == .running ? FritzStatusColor.success : .secondary)
                     if status == .starting {
                         let weightProgress = localSession.loadProgress.flatMap { $0 < 1 ? $0 : nil }
                         ProgressView(value: weightProgress)
@@ -438,7 +438,7 @@ public struct ModelsProviderEditor<Store: ModelsProviderStore, Runtime: ModelsRu
                 }
             }
             if let error = localSession.error ?? (managesLocalAPI ? localModels.service.error ?? localModels.error : nil) {
-                Text(error).foregroundStyle(.red).textSelection(.enabled)
+                Text(error).foregroundStyle(FritzStatusColor.failure).textSelection(.enabled)
             }
         }
     }
@@ -492,9 +492,9 @@ public struct ModelsProviderEditor<Store: ModelsProviderStore, Runtime: ModelsRu
                 duplicateWarning(duplicateConnection)
             }
             if category == .decision, let error {
-                Text(error).foregroundStyle(.red).textSelection(.enabled)
+                Text(error).foregroundStyle(FritzStatusColor.failure).textSelection(.enabled)
             } else if let discoveryError {
-                Label(discoveryError, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                Label(discoveryError, systemImage: "exclamationmark.triangle.fill").foregroundStyle(FritzStatusColor.warning)
             } else if discoveryFinished, models.isEmpty {
                 Text("No models found.").foregroundStyle(.secondary)
             }
@@ -511,13 +511,13 @@ public struct ModelsProviderEditor<Store: ModelsProviderStore, Runtime: ModelsRu
                 }
             }
         } footer: {
-            if category == .llm, let error { Text(error).foregroundStyle(.red).textSelection(.enabled) }
+            if category == .llm, let error { Text(error).foregroundStyle(FritzStatusColor.failure).textSelection(.enabled) }
         }
     }
 
     private func duplicateWarning(_ connection: ProviderConnection) -> some View {
         Label("Already added as \(connection.name).", systemImage: "exclamationmark.triangle.fill")
-            .foregroundStyle(.orange)
+            .foregroundStyle(FritzStatusColor.warning)
     }
 
     private var endpointField: some View {
