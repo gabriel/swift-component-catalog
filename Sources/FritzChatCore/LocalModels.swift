@@ -71,9 +71,13 @@ public struct LocalModelHardware: Sendable {
     /// Keep private pages in use when budgeting for a model, even if macOS could page them out.
     package static var usedMemoryBytes: UInt64? {
         guard let (stats, pageSize) = memoryStatistics() else { return nil }
+        return occupiedBytes(stats, pageSize, ProcessInfo.processInfo.physicalMemory)
+    }
+
+    private static func occupiedBytes(_ stats: vm_statistics64, _ pageSize: UInt64, _ total: UInt64) -> UInt64 {
         let occupied = Int64(stats.internal_page_count) + Int64(stats.wire_count)
             + Int64(stats.compressor_page_count) - Int64(stats.purgeable_count)
-        return min(UInt64(max(0, occupied)) * pageSize, ProcessInfo.processInfo.physicalMemory)
+        return min(UInt64(max(0, occupied)) * pageSize, total)
     }
 
     /// The toolbar shows system-wide availability, including pageable memory.
@@ -81,7 +85,13 @@ public struct LocalModelHardware: Sendable {
         package let totalBytes: UInt64
         package let availableBytes: UInt64
         package let pageableAppBytes: UInt64
-        package var freeAndCachedBytes: UInt64 { availableBytes - pageableAppBytes }
+        package let freeAndCachedBytes: UInt64
+        package let hostEstimateBytes: UInt64
+        package let unusedBytes: UInt64
+        package let wiredBytes: UInt64
+        package let compressedBytes: UInt64
+        package let swapInBytes: UInt64
+        package let swapOutBytes: UInt64
         package var availableFraction: Double { Double(availableBytes) / Double(totalBytes) }
 
         init(stats: vm_statistics64, pageSize: UInt64, totalBytes: UInt64) {
@@ -91,10 +101,33 @@ public struct LocalModelHardware: Sendable {
             let pages = UInt64(stats.free_count) + UInt64(stats.active_count) + UInt64(stats.inactive_count)
             availableBytes = min(totalBytes, pages * pageSize)
 
-            // Only nonpurgeable anonymous pages may need compression or swap.
-            let privatePages = max(0, Int64(stats.internal_page_count) - Int64(stats.purgeable_count))
-            pageableAppBytes = min(availableBytes, UInt64(privatePages) * pageSize)
+            // Match the native fitter. Speculative pages are also file-backed.
+            let unused = UInt64(stats.free_count) - UInt64(min(stats.free_count, stats.speculative_count))
+            let reclaimable = unused + UInt64(stats.external_page_count) + UInt64(stats.purgeable_count)
+            hostEstimateBytes = totalBytes - occupiedBytes(stats, pageSize, totalBytes)
+            freeAndCachedBytes = min(availableBytes, hostEstimateBytes, reclaimable * pageSize)
+            pageableAppBytes = availableBytes - freeAndCachedBytes
+            unusedBytes = unused * pageSize
+            wiredBytes = UInt64(stats.wire_count) * pageSize
+            compressedBytes = UInt64(stats.compressor_page_count) * pageSize
+            swapInBytes = stats.swapins * pageSize
+            swapOutBytes = stats.swapouts * pageSize
         }
+    }
+
+    public static var memoryPressure: DispatchSource.MemoryPressureEvent? {
+        guard let level = kernelValue("kern.memorystatus_vm_pressure_level", UInt32(0)) else { return nil }
+        return DispatchSource.MemoryPressureEvent(rawValue: UInt(level))
+    }
+
+    package static var swapUsedBytes: UInt64? { kernelValue("vm.swapusage", xsw_usage())?.xsu_used }
+    package static var usableBytes: UInt64? { kernelValue("hw.memsize_usable", UInt64(0)) }
+
+    private static func kernelValue<T>(_ name: String, _ initial: T) -> T? {
+        var value = initial
+        var size = MemoryLayout<T>.size
+        let result = withUnsafeMutablePointer(to: &value) { sysctlbyname(name, $0, &size, nil, 0) }
+        return result == 0 && size == MemoryLayout<T>.size ? value : nil
     }
 
     package static var memoryStatus: MemoryStatus? {
@@ -135,9 +168,61 @@ public struct LocalModelMemory: Decodable, Equatable, Sendable {
     public let mappedBytes: UInt64
     public let contextTokens: UInt32
     public let quantized: Bool
+    // Earlier hosts report only buffer sizes, capacity and precision.
+    public let batchTokens: UInt32?
+    public let microbatchTokens: UInt32?
+    public let allocatedTokens: UInt32?
+    public let fit: LocalModelFit?
+
+    /// Usable tokens from rounding up a minimum window, after applying the model limit.
+    public var extraContextTokens: UInt32 {
+        guard let fit, fit.pageable, contextTokens > fit.contextTokens else { return 0 }
+        return contextTokens - fit.contextTokens
+    }
 
     /// On-demand mappings are separate from the buffers allocated at load.
     public var bufferBytes: UInt64 { weightBytes + contextBytes + computeBytes }
+}
+
+/// One measured candidate at load time. Device buffers are also included in systemBytes.
+/// When transferring a sequence, both estimates exclude the already resident weights.
+public struct LocalModelFit: Decodable, Equatable, Sendable {
+    public let systemBytes: UInt64
+    public let systemLimitBytes: UInt64
+    public let metalBytes: UInt64
+    public let metalLimitBytes: UInt64
+    public let transferBytes: UInt64
+    public let contextTokens: UInt32
+    public let microbatchTokens: UInt32
+    public let quantized: Bool
+    public let pageable: Bool
+    public let expandedMetal: Bool
+}
+
+public struct LocalMemoryFailure: Decodable, Equatable, Sendable {
+    public enum Reason: String, Decodable, Sendable { case system, metal, pressure }
+    public let reason: Reason
+    public let fit: LocalModelFit?
+
+    /// Both checks use the same unified memory. Their deficits can overlap.
+    package var systemShortfallBytes: UInt64? {
+        guard reason != .pressure, let fit, fit.systemBytes > fit.systemLimitBytes else { return nil }
+        return fit.systemBytes - fit.systemLimitBytes
+    }
+
+    package var metalShortfallBytes: UInt64? {
+        guard reason != .pressure, let fit, fit.metalBytes > fit.metalLimitBytes else { return nil }
+        return fit.metalBytes - fit.metalLimitBytes
+    }
+
+    /// The first failed check reported in the error banner.
+    public var shortfallBytes: UInt64? {
+        switch reason {
+        case .system: systemShortfallBytes
+        case .metal: metalShortfallBytes
+        case .pressure: nil
+        }
+    }
 }
 
 /// Inference-only wall time, including prompt processing and reasoning.

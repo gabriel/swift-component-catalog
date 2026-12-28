@@ -54,6 +54,8 @@ public struct ModelStatusButton: View {
     let models: [LocalModelStatus]
     let chatModel: LocalModelStatus?
     let modelWeights: UInt64?
+    let attempt: ModelMemoryAttempt?
+    let inProcess: Bool
     private let statusName: (LocalModelStatus) -> String
     private let shortcuts: [Shortcut]
     private let selectModel: (LocalModelStatus) -> Void
@@ -73,12 +75,15 @@ public struct ModelStatusButton: View {
     }
 
     public init(models: [LocalModelStatus], chatModel: LocalModelStatus?, modelWeights: UInt64? = nil,
+                attempt: ModelMemoryAttempt? = nil, inProcess: Bool = false,
                 statusName: @escaping (LocalModelStatus) -> String = { $0.name },
                 openLocalModels: (() -> Void)? = nil,
                 additionalActions: [Shortcut] = [], selectModel: @escaping (LocalModelStatus) -> Void) {
         self.models = models
         self.chatModel = chatModel
         self.modelWeights = modelWeights
+        self.attempt = attempt
+        self.inProcess = inProcess
         self.statusName = statusName
         let local = openLocalModels.map { Shortcut("Local Models", systemImage: "cpu", action: $0) }
         self.shortcuts = [local].compactMap { $0 } + additionalActions
@@ -86,6 +91,7 @@ public struct ModelStatusButton: View {
     }
 
     @State private var systemMemory: LocalModelHardware.MemoryStatus?
+    @State private var readings: MemoryReadings?
 
     public var body: some View {
         let weights = modelWeights.flatMap { $0 > 0 ? memorySize($0) : nil }
@@ -127,64 +133,83 @@ public struct ModelStatusButton: View {
         .accessibilityValue("\(summary), \(spokenMemory)")
         .help("\(summary)\n\(spokenMemory)")
         .popover(isPresented: $showingDetails, arrowEdge: .bottom) {
-            VStack(alignment: .leading, spacing: 12) {
-                if models.isEmpty {
-                    Text(summary).font(.headline)
-                } else {
-                    ForEach(models) { model in
-                        Button {
-                            showingDetails = false
-                            selectModel(model)
-                        } label: {
-                            HStack {
-                                Text(statusName(model)).font(.headline)
-                                Spacer()
-                                Text(model.title).foregroundStyle(.secondary)
-                                Image(systemName: "chevron.right").font(.caption)
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityHint("Opens Model Status")
-                        if let memory = model.memory {
-                            ModelMemoryDetails(memory: memory, usage: model.lastUsage)
-                        }
-                    }
-                }
-                Divider()
-                if let weights {
-                    let label = models.contains { $0.memory != nil } ? "Other weights (est.)" : "Model weights (est.)"
-                    MemoryRow(label, weights)
-                }
-                SystemMemoryDetails(memory: systemMemory)
-                if !shortcuts.isEmpty {
-                    VStack(spacing: 8) {
-                        ForEach(shortcuts, id: \.systemImage) { item in
-                            FritzButton(isPrimary: shortcuts.count == 1) {
-                                showingDetails = false
-                                item.action()
-                            } label: {
-                                Label(item.title, systemImage: item.systemImage)
-                                    .labelStyle(.titleAndIcon)
-                                    .frame(maxWidth: .infinity)
-                            }
-                            .accessibilityHint(item.hint)
-                        }
-                    }
-                    .controlSize(.large)
-                    .modifier(FritzGlassControlGroup())
-                }
+            ViewThatFits(in: .vertical) {
+                details(summary: summary, weights: weights).fixedSize(horizontal: false, vertical: true)
+                ScrollView { details(summary: summary, weights: weights) }
             }
+            .frame(width: 378)
+            .frame(maxHeight: 570, alignment: .top)
             .monospacedDigit()
-            .frame(minWidth: 270, idealWidth: 320, maxWidth: 380)
-            .padding()
         }
-        .task {
+        .task(id: showingDetails) {
+            var previous: LocalModelHardware.MemoryStatus?
             while !Task.isCancelled {
-                systemMemory = LocalModelHardware.memoryStatus
-                try? await Task.sleep(for: .seconds(2))
+                let memory = LocalModelHardware.memoryStatus
+                systemMemory = memory
+                if showingDetails {
+                    readings = MemoryReadings(memory: memory, previous: previous, inProcess: inProcess)
+                    previous = memory
+                } else {
+                    readings = nil
+                }
+                try? await Task.sleep(for: .seconds(showingDetails ? 1 : 2))
             }
         }
+    }
+
+    private func details(summary: String, weights: String?) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            LabeledContent("Memory pressure") { PressureLabel(pressure: readings?.pressure) }
+                .fontWeight(.medium)
+            if let attempt {
+                AttemptDetails(attempt: attempt, showName: chatModel?.name != attempt.modelName)
+            }
+            Divider()
+            if models.isEmpty { Text(summary).font(.headline) }
+            ForEach(models) { model in
+                Button {
+                    showingDetails = false
+                    selectModel(model)
+                } label: {
+                    HStack {
+                        Text(statusName(model)).font(.headline).fixedSize(horizontal: false, vertical: true)
+                        Spacer()
+                        Text(model.title).foregroundStyle(.secondary).fixedSize()
+                        Image(systemName: "chevron.right").font(.caption)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Opens Model Status")
+                if let memory = model.memory {
+                    ModelMemoryDetails(memory: memory, usage: model.lastUsage)
+                }
+            }
+            if let weights {
+                let label = models.contains { $0.memory != nil } ? "Other weights (est.)" : "Model weights (est.)"
+                MemoryRow(label, weights)
+            }
+            if !models.isEmpty { Divider() }
+            SystemMemoryDetails(memory: systemMemory, readings: readings)
+            if !shortcuts.isEmpty {
+                VStack(spacing: 8) {
+                    ForEach(shortcuts, id: \.systemImage) { item in
+                        FritzButton(isPrimary: shortcuts.count == 1) {
+                            showingDetails = false
+                            item.action()
+                        } label: {
+                            Label(item.title, systemImage: item.systemImage)
+                                .labelStyle(.titleAndIcon)
+                                .frame(maxWidth: .infinity)
+                        }
+                        .accessibilityHint(item.hint)
+                    }
+                }
+                .controlSize(.large)
+                .modifier(FritzGlassControlGroup())
+            }
+        }
+        .padding(16)
     }
 }
 
@@ -197,90 +222,6 @@ private extension LocalModelHardware.MemoryStatus {
     var summary: String {
         "\(toolbarLabel) (\(memorySize(availableBytes)) of \(memorySize(totalBytes)))"
             + "\n\(memorySize(freeAndCachedBytes)) free or cached, \(memorySize(pageableAppBytes)) in pageable app memory"
-    }
-}
-
-private struct SystemMemoryDetails: View {
-    let memory: LocalModelHardware.MemoryStatus?
-
-    var body: some View {
-        if let memory {
-            VStack(spacing: 7) {
-                MemoryRow("Available memory", "\(memorySize(memory.availableBytes)) / \(memorySize(memory.totalBytes))")
-                    .fontWeight(.medium)
-                    .help("Includes memory macOS can reclaim by discarding caches or paging out app data.")
-                Group {
-                    MemoryRow("Free and cached", memorySize(memory.freeAndCachedBytes))
-                        .help("Includes file caches and other memory macOS can discard.")
-                    MemoryRow("Pageable app memory", memorySize(memory.pageableAppBytes))
-                        .help("Memory in use that macOS can compress or move to disk.")
-                }
-                .foregroundStyle(.secondary)
-            }
-        } else {
-            MemoryRow("Available memory", "— / \(memorySize(ProcessInfo.processInfo.physicalMemory))")
-        }
-    }
-}
-
-private func memorySize(_ bytes: UInt64) -> String {
-    let units: [(String, UInt64)] = [("GiB", 1 << 30), ("MiB", 1 << 20), ("KiB", 1 << 10)]
-    let unit = units.first { bytes >= $0.1 } ?? ("B", 1)
-    let value = Double(bytes) / Double(unit.1)
-    return "\(value.formatted(.number.precision(.fractionLength(0...2)))) \(unit.0)"
-}
-
-private struct MemoryRow: View {
-    let label: String
-    let value: String
-
-    init(_ label: String, _ value: String) {
-        self.label = label
-        self.value = value
-    }
-
-    var body: some View {
-        HStack {
-            Text(label)
-            Spacer(minLength: 12)
-            Text(value).fixedSize()
-        }
-        .accessibilityElement(children: .combine)
-    }
-}
-
-private struct ModelMemoryDetails: View {
-    let memory: LocalModelMemory
-    let usage: LocalModelUsage?
-
-    var body: some View {
-        VStack(spacing: 7) {
-            MemoryRow("Model buffers", memorySize(memory.bufferBytes))
-                .fontWeight(.medium)
-                .help("Weights, context and compute buffers allocated at load. Excludes weights read on demand.")
-            Group {
-                MemoryRow("Model weights", memorySize(memory.weightBytes))
-                MemoryRow(memory.quantized ? "KV cache & state (8-bit KV)" : "KV cache & state", memorySize(memory.contextBytes))
-                    .help("Memory reserved for the context window, including recurrent state on hybrid models.")
-                MemoryRow("Compute buffers", memorySize(memory.computeBytes))
-                    .help("Working space for processing prompts and generating tokens.")
-            }
-            .foregroundStyle(.secondary)
-            if memory.mappedBytes > 0 {
-                MemoryRow("Disk-backed weights", memorySize(memory.mappedBytes))
-                    .help("Read on demand from the model file. Excluded from model buffers.")
-            }
-            Divider()
-            if let usage {
-                let used = usage.inputTokens + usage.outputTokens
-                MemoryRow("Last context", "\(used.formatted()) / \(memory.contextTokens.formatted()) tokens")
-                    .help("Prompt and output tokens from the last model call, out of the loaded context window.")
-                MemoryRow("Prompt reuse", "\(usage.cachedInputTokens.formatted()) / \(usage.inputTokens.formatted()) tokens")
-                    .help("Prompt tokens reused from the cache on the last model call.")
-            } else {
-                MemoryRow("Context window", "\(memory.contextTokens.formatted()) tokens")
-            }
-        }
     }
 }
 

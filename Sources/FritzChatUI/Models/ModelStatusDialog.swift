@@ -48,8 +48,18 @@ public struct ModelStatusDialog<Details: View>: View {
                     }
                     if let memory = chatModel?.memory {
                         GridRow {
+                            Text("Context window").foregroundStyle(.secondary)
+                            Text("\(memory.contextTokens.formatted()) tokens")
+                        }
+                        if let batch = memory.batchTokens, let micro = memory.microbatchTokens {
+                            GridRow {
+                                Text("Batch / microbatch").foregroundStyle(.secondary)
+                                Text("\(batch.formatted()) / \(micro.formatted()) tokens")
+                            }
+                        }
+                        GridRow {
                             Text("KV cache").foregroundStyle(.secondary)
-                            Text(memory.quantized ? "8-bit" : "Standard")
+                            Text(cacheName(memory.quantized))
                         }
                     }
                     if let timing = chatModel?.lastTiming, let usage = chatModel?.lastUsage, timing.elapsed > 0 {
