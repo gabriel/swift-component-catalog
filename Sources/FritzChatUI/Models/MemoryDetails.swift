@@ -89,12 +89,14 @@ struct SystemMemoryDetails: View {
                         .help("Unused, file-backed and purgeable pages. Speculative pages count once.")
                     MemoryRow("Pageable app memory", memorySize(memory.pageableAppBytes))
                         .help("In use by apps. macOS can compress these pages or move them to disk.")
+                    MemoryRow("Host estimate", memorySize(memory.hostEstimateBytes))
+                        .help("Starting point for the ordinary load budget, before reserves. Excludes wired, compressed and nonpurgeable app pages.")
                     MemoryRow("Unused / VM usable", "\(memorySize(memory.unusedBytes)) / \(readings?.usable.map(memorySize) ?? "—")")
                         .help("Unused pages exclude speculative file reads. VM usable excludes RAM reserved by the system.")
                     MemoryRow("Wired / compressed", "\(memorySize(memory.wiredBytes)) / \(memorySize(memory.compressedBytes))")
                     if let swap = readings?.swap {
                         MemoryRow("Swap used", memorySize(swap))
-                        MemoryRow("Swap in / out", readings?.traffic ?? "—")
+                        MemoryRow("Recent swap in / out", readings?.traffic ?? "—")
                             .help("System-wide data moved since the previous reading, about one second ago.")
                     }
                 }
@@ -116,26 +118,35 @@ struct AttemptDetails: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            MemoryRow("\(attempt.operation) · \(attempt.started.formatted(date: .omitted, time: .standard))", attempt.outcome ?? "In progress")
+            let title = attempt.outcome == nil ? attempt.operation : "Last \(attempt.operation.lowercased())"
+            MemoryRow("\(title) · \(attempt.started.formatted(date: .omitted, time: .standard))", attempt.outcome ?? "In progress")
                 .fontWeight(.medium)
             if showName { Text(attempt.modelName).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             LabeledContent("Peak pressure") { PressureLabel(pressure: attempt.peakPressure) }
                 .help("Highest memory pressure observed during this attempt.")
-            if let failure = attempt.failure, let shortfall = failure.shortfallBytes, let fit = failure.fit {
-                let resource = failure.reason == .metal ? "Metal" : "Unified memory"
-                let mib = shortfall == 0 ? 0 : 1 + ((shortfall - 1) >> 20)
-                MemoryRow("\(resource) shortfall", "\(mib.formatted()) MiB")
-                    .foregroundStyle(FritzStatusColor.failure).fontWeight(.medium)
+            if let failure = attempt.failure, failure.reason != .pressure, let fit = failure.fit {
+                if let bytes = failure.systemShortfallBytes { shortfall("Unified memory", bytes) }
+                if let bytes = failure.metalShortfallBytes { shortfall("Metal", bytes) }
+                if failure.systemShortfallBytes != nil, failure.metalShortfallBytes != nil {
+                    Text("The shortfalls overlap. Metal uses unified memory.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
                 MemoryRow("Requested context", "\(fit.contextTokens.formatted()) tokens")
                 MemoryRow("Microbatch / KV cache", "\(fit.microbatchTokens.formatted()) / \(cacheName(fit.quantized))")
                 FitDetails(fit: fit)
             }
         }
     }
+
+    private func shortfall(_ resource: String, _ bytes: UInt64) -> some View {
+        let mib = 1 + ((bytes - 1) >> 20)
+        return MemoryRow("\(resource) shortfall", "\(mib.formatted()) MiB")
+            .foregroundStyle(FritzStatusColor.failure).fontWeight(.medium)
+    }
 }
 
 func cacheName(_ quantized: Bool) -> String {
-    quantized ? "8-bit (Q8_0)" : "Standard"
+    quantized ? "8-bit (Q8_0)" : "16-bit (F16)"
 }
 
 private struct FitDetails: View {
@@ -176,6 +187,7 @@ struct ModelMemoryDetails: View {
                 MemoryRow("KV cache & state", memorySize(memory.contextBytes))
                     .help("Includes recurrent state on hybrid models.")
                 MemoryRow("Compute buffers", memorySize(memory.computeBytes))
+                    .help("Working space for processing prompts and generating tokens.")
                 if memory.mappedBytes > 0 {
                     MemoryRow("Disk-backed weights", memorySize(memory.mappedBytes))
                         .help("Read on demand from the model file. Excluded from model buffers.")
@@ -188,6 +200,7 @@ struct ModelMemoryDetails: View {
                 let capacity = UInt64(memory.contextTokens)
                 let remaining = capacity - min(used, capacity)
                 MemoryRow("Context used", "\(used.formatted()) / \(capacity.formatted()) tokens").fontWeight(.medium)
+                    .help("Input and output from the last completed model call, including cached input.")
                 MemoryRow("Input / output", "\(usage.inputTokens.formatted()) / \(usage.outputTokens.formatted()) tokens")
                 let reused = usage.cachedInputTokens
                 let fraction = usage.inputTokens > 0 ? Double(reused) / Double(usage.inputTokens) : 0
@@ -203,7 +216,8 @@ struct ModelMemoryDetails: View {
                 MemoryRow("Allocated context", "\(allocated.formatted()) tokens")
                     .help("The model or app limit can be lower than the allocated block.")
             }
-            if memory.extraContextTokens > 0 {
+            if let fit = memory.fit, memory.extraContextTokens > 0 {
+                MemoryRow("Requested context", "\(fit.contextTokens.formatted()) tokens")
                 MemoryRow("Extra usable space", "+\(memory.extraContextTokens.formatted()) tokens")
                     .help("Space from rounding up the minimum window. Already included in the usable context.")
             }

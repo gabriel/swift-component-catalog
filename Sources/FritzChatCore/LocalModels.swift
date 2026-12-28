@@ -86,6 +86,7 @@ public struct LocalModelHardware: Sendable {
         package let availableBytes: UInt64
         package let pageableAppBytes: UInt64
         package let freeAndCachedBytes: UInt64
+        package let hostEstimateBytes: UInt64
         package let unusedBytes: UInt64
         package let wiredBytes: UInt64
         package let compressedBytes: UInt64
@@ -103,8 +104,8 @@ public struct LocalModelHardware: Sendable {
             // Match the native fitter. Speculative pages are also file-backed.
             let unused = UInt64(stats.free_count) - UInt64(min(stats.free_count, stats.speculative_count))
             let reclaimable = unused + UInt64(stats.external_page_count) + UInt64(stats.purgeable_count)
-            let immediate = totalBytes - occupiedBytes(stats, pageSize, totalBytes)
-            freeAndCachedBytes = min(availableBytes, immediate, reclaimable * pageSize)
+            hostEstimateBytes = totalBytes - occupiedBytes(stats, pageSize, totalBytes)
+            freeAndCachedBytes = min(availableBytes, hostEstimateBytes, reclaimable * pageSize)
             pageableAppBytes = availableBytes - freeAndCachedBytes
             unusedBytes = unused * pageSize
             wiredBytes = UInt64(stats.wire_count) * pageSize
@@ -203,13 +204,23 @@ public struct LocalMemoryFailure: Decodable, Equatable, Sendable {
     public let reason: Reason
     public let fit: LocalModelFit?
 
-    /// Pressure can prevent a measurement. Never turn that into a byte deficit.
+    /// Both checks use the same unified memory. Their deficits can overlap.
+    package var systemShortfallBytes: UInt64? {
+        guard reason != .pressure, let fit, fit.systemBytes > fit.systemLimitBytes else { return nil }
+        return fit.systemBytes - fit.systemLimitBytes
+    }
+
+    package var metalShortfallBytes: UInt64? {
+        guard reason != .pressure, let fit, fit.metalBytes > fit.metalLimitBytes else { return nil }
+        return fit.metalBytes - fit.metalLimitBytes
+    }
+
+    /// The first failed check reported in the error banner.
     public var shortfallBytes: UInt64? {
-        guard let fit else { return nil }
         switch reason {
-        case .system: return fit.systemBytes - min(fit.systemBytes, fit.systemLimitBytes)
-        case .metal: return fit.metalBytes - min(fit.metalBytes, fit.metalLimitBytes)
-        case .pressure: return nil
+        case .system: systemShortfallBytes
+        case .metal: metalShortfallBytes
+        case .pressure: nil
         }
     }
 }

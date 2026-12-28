@@ -36,7 +36,7 @@ Select **Families** to browse the tree by family and major version. Expand **Qwe
 
 The toolbar popover shows live memory pressure, free and cached pages, pageable app memory, compression and swap. For loaded models it separates actual buffers, context use, batch sizes, KV precision and reused prompt tokens from the estimates at load time. Expand the model by selecting its name.
 
-Pass `attempt` to `ModelStatusButton` to keep a rejected load and its limiting budget visible after unloading. Set `inProcess` only when the model runs in the UI process. Metal reports allocations for the calling process.
+Pass `attempt` to `ModelStatusButton` to keep a rejected load and its budgets visible after unloading. If both budgets are exceeded, the shortfalls overlap because Metal uses unified memory. Set `inProcess` only when the model runs in the UI process. Metal reports allocations for the calling process.
 
 ## Example source
 

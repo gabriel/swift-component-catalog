@@ -138,7 +138,7 @@ public struct ModelStatusButton: View {
                 ScrollView { details(summary: summary, weights: weights) }
             }
             .frame(width: 378)
-            .frame(maxHeight: 570)
+            .frame(maxHeight: 570, alignment: .top)
             .monospacedDigit()
         }
         .task(id: showingDetails) {
