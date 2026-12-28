@@ -130,7 +130,9 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
                 outline.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
             }
             if !outline.isItemExpanded(selected) { outline.expandItem(selected) }
-            if !reveal, parent.detailHeight != previousHeight {
+            // A disclosure click can insert the child at the default height before
+            // selection updates. Reapply a cached measurement even if it hasn't changed.
+            if let height = parent.detailHeight, reveal || height != previousHeight {
                 NSAnimationContext.runAnimationGroup { context in
                     context.duration = 0
                     outline.noteHeightOfRows(withIndexesChanged: IndexSet(integer: row + 1))
