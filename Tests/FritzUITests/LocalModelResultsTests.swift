@@ -105,7 +105,8 @@ final class LocalModelResultsTests: XCTestCase {
         XCTAssertEqual(good.score?.points, 97.3)
         XCTAssertEqual(poor.score?.points, 67.3)
         XCTAssertEqual(untested.score?.points, 96.1)
-        XCTAssertTrue(try XCTUnwrap(good.score).label.hasPrefix("≈"))
+        XCTAssertEqual(try XCTUnwrap(good.score).label, 97.3.formatted())
+        XCTAssertTrue(try XCTUnwrap(good.score).explanation.hasPrefix("Estimated score"))
         XCTAssertTrue(try XCTUnwrap(good.score).explanation.contains("other builds"))
 
         let stale = try row("Stale", specs: measured, sha256: String(repeating: "b", count: 64))
@@ -185,6 +186,36 @@ final class LocalModelResultsTests: XCTestCase {
         XCTAssertNil(partial.score?.reference)
     }
 
+    func testImportedCatalogLabelsRetainActiveSizeAndGradeWithoutBorrowingEvidence() {
+        let qwen = LocalModelComparison(name: "Qwen 4 35B (3B-IQ3-XXS)")
+        XCTAssertEqual(qwen.parametersB, 35)
+        XCTAssertEqual(qwen.activeParametersB, 3)
+        XCTAssertEqual(qwen.quantization?.name, "IQ3_XXS")
+        XCTAssertNil(qwen.score.benchmark)
+        let muse = LocalModelComparison(name: "Muse Glimmer 1.5 30B (30B-Q4_K-M)")
+        XCTAssertEqual(muse.activeParametersB, 30)
+        XCTAssertEqual(muse.quantization?.name, "Q4_K_M")
+    }
+
+    func testFamilyVersionsGroupMajorReleasesAndOnlyShuffleVisibleModels() throws {
+        let rows = try [
+            row("Qwen4 7B", family: "Qwen"), row("Qwen 4.1 9B", family: "Qwen"),
+            row("Qwen3.8 4B", family: "Qwen"), row("QwQ", family: "Qwen"),
+            row("Gemma 4 8B", family: "Gemma"), row("Minico", family: "Minico", specs: ["version": "M2"]),
+        ]
+        let results = LocalModelResults(rows, hardware: mac, layout: .families,
+            sort: [.init(column: .version, order: .reverse)],
+            collapsedVersions: [.init(family: "qwen", title: "4.x")])
+        let qwen = try XCTUnwrap(results.groups.first { $0.id == .family("qwen") })
+        XCTAssertEqual(qwen.versions.map(\.title), ["4.x", "3.x", "Unversioned"])
+        XCTAssertEqual(qwen.versions[0].rows.map(\.name), ["Qwen 4.1 9B", "Qwen4 7B"])
+        XCTAssertEqual(Set(results.rows.map(\.name)), ["Qwen3.8 4B", "QwQ", "Gemma 4 8B", "Minico"])
+        XCTAssertEqual(results.groups.first { $0.id == .family("minico") }?.versions.first?.title, "M2")
+        let filtered = LocalModelResults(rows, hardware: mac, layout: .families, query: "9B")
+        XCTAssertEqual(filtered.groups.flatMap(\.versions).map(\.title), ["4.x"])
+        XCTAssertEqual(filtered.rows.map(\.name), ["Qwen 4.1 9B"])
+    }
+
     func testCollapsedFamiliesStayOutOfShuffleAndFocusIsExact() throws {
         let input = try [
             row("First", family: "Qwen", installed: true), row("Second", family: " qWEN "),
@@ -229,6 +260,26 @@ final class LocalModelResultsTests: XCTestCase {
         let wide = height(at: 800)
         XCTAssertGreaterThan(wide, 0)
         XCTAssertLessThan(wide, height(at: 400))
+    }
+
+    @MainActor func testInlineDownloadReservesBothProgressLinesWhilePreparing() throws {
+        let model = try XCTUnwrap(row("Sample").descriptor)
+        func height(_ state: LocalModelInstallState) -> CGFloat {
+            let details = LocalModelSetupDialog(
+                model: model, guidance: .init(description: nil),
+                state: state, installedDirectory: nil, inline: true,
+                primaryActionTitle: "Download", canSubmit: false, isDownloading: state.isBusy,
+                close: {}, stopDownload: {}, submit: {}
+            ) { EmptyView() }
+            return NSHostingView(rootView: details.frame(width: 800)).fittingSize.height
+        }
+
+        let preparing = height(.checking)
+        XCTAssertGreaterThan(preparing, height(.available))
+        XCTAssertEqual(height(.downloading(downloaded: 0, total: 0)), preparing)
+        XCTAssertEqual(height(.downloading(downloaded: 100, total: model.size)), preparing)
+        XCTAssertEqual(height(.downloading(downloaded: 100, total: model.size, bytesPerSecond: 32_000_000)), preparing)
+        XCTAssertEqual(height(.downloading(downloaded: model.size, total: model.size, bytesPerSecond: 0)), preparing)
     }
 
     func testCompatiblePinsWithChatEvidenceRankAheadOfRecency() throws {
@@ -283,9 +334,9 @@ final class LocalModelResultsTests: XCTestCase {
         // would leave too little memory if subtracted from a single pool.
         XCTAssertEqual(fit(available: 21), .likely)
         XCTAssertEqual(fit(available: 20), .reducedContext)
-        XCTAssertEqual(fit(available: 17), .insufficientMemory)
+        XCTAssertEqual(fit(available: 17), .mayFit)
         XCTAssertEqual(fit(available: 32, workingSet: 24), .reducedContext)
-        XCTAssertEqual(fit(available: 32, allocated: 4), .insufficientMemory)
+        XCTAssertEqual(fit(available: 32, allocated: 4), .mayFit)
         XCTAssertEqual(fit(available: 1), .insufficientMemory)
         XCTAssertEqual(fit(available: 32, allocated: 30), .insufficientMemory)
 
@@ -294,6 +345,25 @@ final class LocalModelResultsTests: XCTestCase {
         let smallMac = LocalModelHardware(memoryGB: 16, appleSilicon: true, recommendedWorkingSetBytes: 12 * gib)
         let smallModel = try XCTUnwrap(row("Small", weights: 8 * gib).descriptor)
         XCTAssertEqual(smallMac.fit(for: smallModel), .insufficientMemory)
+    }
+
+    func testTemporaryMemoryShortageDoesNotPromoteAModelToRunnable() throws {
+        let gib: UInt64 = 1 << 30
+        let glimmer = try row("Muse Glimmer", memory: 20, passed: 3, weights: 12 * gib, cache: gib / 2)
+        let model = try XCTUnwrap(glimmer.descriptor)
+        func hardware(available: UInt64) -> LocalModelHardware {
+            LocalModelHardware(memoryGB: 32, appleSilicon: true,
+                               availableMemoryBytes: available, recommendedWorkingSetBytes: 24 * gib)
+        }
+        let busy = hardware(available: 96 * gib / 10)
+        XCTAssertEqual(busy.fit(for: model), .mayFit)
+        XCTAssertTrue(LocalModelResults([glimmer], hardware: busy, runnable: true).rows.isEmpty)
+        XCTAssertEqual(LocalModelResults([glimmer], hardware: busy, sort: []).groups.first?.id, .models)
+        XCTAssertEqual(hardware(available: 2 * gib).fit(for: model), .insufficientMemory)
+        XCTAssertEqual(hardware(available: 14 * gib + 1).fit(for: model), .reducedContext)
+        XCTAssertEqual(hardware(available: 16 * gib).fit(for: model), .likely)
+        let tooLarge = try XCTUnwrap(row("At Metal limit", weights: 18 * gib).descriptor)
+        XCTAssertEqual(busy.fit(for: tooLarge), .insufficientMemory)
     }
 
     func testPicksAreDiverseAndFamiliesPreserveEveryVariant() throws {

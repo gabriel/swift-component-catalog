@@ -8,6 +8,8 @@ public struct LocalModelHardware: Sendable {
     public let appleSilicon: Bool
     public let metalAvailable: Bool
     public let chip: String?
+    private let systemLimit: UInt64
+    private let metalLimit: UInt64
     private let systemBudget: UInt64
     private let metalBudget: UInt64
 
@@ -25,10 +27,17 @@ public struct LocalModelHardware: Sendable {
         let gib: UInt64 = 1 << 30
         let physical = UInt64(max(0, memoryGB)) * gib
         let available = availableMemoryBytes ?? physical
-        systemBudget = min(physical / 4 * 3, available - min(available, 2 * gib))
+        systemLimit = min(physical / 4 * 3, physical - min(physical, 2 * gib))
+        systemBudget = min(systemLimit, available - min(available, 2 * gib))
         let workingSet = recommendedWorkingSetBytes ?? physical
-        let free = workingSet - min(workingSet, allocatedMetalBytes)
-        metalBudget = free - min(free, max(4 * gib, workingSet / 4))
+        metalLimit = workingSet - min(workingSet, max(4 * gib, workingSet / 4))
+        metalBudget = metalLimit - min(metalLimit, allocatedMetalBytes)
+    }
+
+    /// Upper bound with no competing allocations. Only used to distinguish a
+    /// temporary shortage from weights that exceed the Mac's model capacity.
+    func maximumMemoryBudget(requiresMetal: Bool) -> UInt64 {
+        requiresMetal ? min(systemLimit, metalLimit) : systemLimit
     }
 
     package func memoryBudget(requiresMetal: Bool) -> UInt64 {

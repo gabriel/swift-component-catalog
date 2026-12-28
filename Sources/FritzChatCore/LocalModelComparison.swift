@@ -32,7 +32,9 @@ public struct LocalModelComparison: Sendable {
 
         fileprivate static func parse(_ value: String) -> Self? {
             let pattern = /(?:^|[^A-Z0-9])((?:UD-)?(?:(?:I|T|PT)?Q_?[0-9]{1,2}(?:_K)?(?:_[0-9A-Z]{1,3})?|BF16|F16|F32|F8_E4M3|MXFP4_MOE|NVFP4))(?=$|[^A-Z0-9])/
-            return value.uppercased().firstMatch(of: pattern).map { Self(String($0.1)) }
+            // Catalog labels separate the grade with a hyphen. GGUF files use an underscore.
+            let label = value.uppercased().replacing(/-(XXS|XS|S|M|L|XL|XXL)\)$/, with: { "_\($0.1))" })
+            return label.firstMatch(of: pattern).map { Self(String($0.1)) }
         }
     }
 
@@ -118,7 +120,8 @@ public struct LocalModelComparison: Sendable {
     }
 
     private static func parameters(_ label: String) -> (total: Double, active: Double?)? {
-        let pattern = /(?:^|[\s._(-])([0-9]+(?:\.[0-9]+)?)([BMT])(?:[-_ ]+A([0-9]+(?:\.[0-9]+)?)([BMT]))?(?=$|[^A-Z0-9])/
+        // Both 35B-A3B and 35B (3B-IQ3-XXS) describe the same active count.
+        let pattern = /(?:^|[\s._(-])([0-9]+(?:\.[0-9]+)?)([BMT])(?:(?:[-_ ]+A| +\()([0-9]+(?:\.[0-9]+)?)([BMT]))?(?=$|[^A-Z0-9])/
         guard let match = label.uppercased().firstMatch(of: pattern) else { return nil }
         func billions(_ number: Substring, _ unit: Substring) -> Double? {
             validSize(Double(number).map { $0 * (unit == "M" ? 0.001 : unit == "T" ? 1000 : 1) })

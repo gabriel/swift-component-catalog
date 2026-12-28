@@ -33,32 +33,24 @@ package struct ModelDownloadProgress: View {
     let downloaded: UInt64
     let total: UInt64
     let bytesPerSecond: UInt64?
-    var showsTitle = false
+    let showsTitle: Bool
+    let inline: Bool
 
-    package init(downloaded: UInt64, total: UInt64, bytesPerSecond: UInt64?, showsTitle: Bool = false) {
+    package init(downloaded: UInt64, total: UInt64, bytesPerSecond: UInt64?,
+                 showsTitle: Bool = false, inline: Bool = false) {
         self.downloaded = downloaded
         self.total = total
         self.bytesPerSecond = bytesPerSecond
         self.showsTitle = showsTitle
+        self.inline = inline
     }
 
     package var body: some View {
         let state = LocalModelInstallState.downloading(downloaded: downloaded, total: total)
         let byteProgress = total == 0 ? Text("\(byteCount(downloaded)) downloaded")
             : Text("\(byteCount(downloaded)) of \(byteCount(total))")
-        let transferEstimate = transferEstimate
-        ProgressView(value: state.fraction) {
-            if showsTitle { Text("Downloading…") }
-        } currentValueLabel: {
-            VStack(alignment: .leading, spacing: 3) {
-                byteProgress
-                if let transferEstimate { transferEstimate }
-            }
-            .monospacedDigit()
-        }
-        .progressViewStyle(.linear)
-        .accessibilityLabel("Downloading local model")
-        .accessibilityValue(transferEstimate.map { Text("\(byteProgress), \($0)") } ?? byteProgress)
+        DownloadProgressBar(fraction: state.fraction, status: byteProgress, estimate: transferEstimate,
+                            showsTitle: showsTitle, inline: inline)
     }
 
     private var transferEstimate: Text? {
@@ -83,5 +75,34 @@ package struct ModelDownloadProgress: View {
         return Duration.seconds(Int64(clamping: seconds)).formatted(
             .units(allowed: [.hours, .minutes, .seconds], width: .abbreviated, maximumUnitCount: 2)
         )
+    }
+}
+
+struct DownloadProgressBar: View {
+    let fraction: Double?
+    let status: Text
+    var estimate: Text?
+    var showsTitle = false
+    let inline: Bool
+
+    var body: some View {
+        ProgressView(value: fraction) {
+            if showsTitle { Text("Downloading…") }
+        } currentValueLabel: {
+            VStack(alignment: .leading, spacing: 3) {
+                status
+                if let estimate {
+                    estimate
+                } else if inline {
+                    // Reserve the estimate line from preparation through the last progress update.
+                    status.hidden()
+                }
+            }
+            .lineLimit(inline ? 1 : nil)
+            .monospacedDigit()
+        }
+        .progressViewStyle(.linear)
+        .accessibilityLabel("Downloading local model")
+        .accessibilityValue(estimate.map { Text("\(status), \($0)") } ?? status)
     }
 }

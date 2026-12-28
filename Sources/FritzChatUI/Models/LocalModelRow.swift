@@ -35,6 +35,14 @@ public struct LocalModelRow: Identifiable {
     let name: String
     let kind: String
     let family: String
+    var versionGroup: String {
+        guard let version = comparison.version?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !version.isEmpty else { return "Unversioned" }
+        let major = version.prefix { $0 != "." }
+        guard !major.isEmpty, major.allSatisfy(\.isNumber) else { return version }
+        return "\(major).x"
+    }
+
     var familyKey: String { family.lowercased() }
     let comparison: LocalModelComparison
     var score: LocalModelComparison.Score? { isChat || kind == "LLM" ? comparison.score : nil }
@@ -47,11 +55,6 @@ public struct LocalModelRow: Identifiable {
         return "\(downloads.allTime.formatted()) all-time Hugging Face downloads across all files in \(source) as of \(downloads.asOf)."
     }
 
-    var summaryName: String {
-        guard let quant = comparison.quantization?.name else { return name }
-        let suffix = " (\(quant))"
-        return name.uppercased().hasSuffix(suffix) ? String(name.dropLast(suffix.count)) : name
-    }
     /// Keep secondary metrics available when the window is too narrow for all columns.
     var detailMetrics: String {
         let ram = memoryBytes.map { "Est. RAM " + compactRAM($0 / 1_073_741_824) }
