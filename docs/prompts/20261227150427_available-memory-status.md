@@ -21,3 +21,7 @@ The screenshot shows the toolbar percentage, tooltip and Model Status popover on
 ## Verification with the current Local Models layout
 
 > Monitor every check on Catalog PR #8 after bringing in main’s Local Models layout fix. Report the final SHA, checks and run URL. Coordinate with me before edits. Do not merge, run tests locally or launch apps.
+
+## Accessibility lookup in the idle test
+
+> Recheck Catalog PR #8 after the idle test switched to finding the button by accessibility role. Monitor all jobs to completion and report the SHA and run URL. Coordinate before editing. Do not merge, launch apps or run tests locally.

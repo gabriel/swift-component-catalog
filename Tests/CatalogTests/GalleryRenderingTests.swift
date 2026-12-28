@@ -62,6 +62,16 @@ import XCTest
     }
 
     func testIdleModelStatusAnnouncesAvailabilityAndOpensTheMemoryBreakdown() async throws {
+        // SwiftUI can expose the hosting group at the center of the button.
+        // Search only the contents of the fixture, which has just one control.
+        func findButton(in element: any NSAccessibilityProtocol) -> (any NSAccessibilityProtocol)? {
+            if element.accessibilityRole() == .button { return element }
+            for case let child as any NSAccessibilityProtocol in element.accessibilityChildren() ?? [] {
+                if let button = findButton(in: child) { return button }
+            }
+            return nil
+        }
+
         let status = ModelStatusButton(models: [], chatModel: nil, openLocalModels: {}, additionalActions: [
             .init("Remote Models", systemImage: "cloud") {},
             .init("Orchestration", systemImage: OrchestrationButton.systemImage) {},
@@ -71,14 +81,10 @@ import XCTest
             try await withPanel(status, name: "model-status", title: "Model Status", scheme: scheme,
                                 width: 360, height: 88) { window in
                 try await verify(window, label: "model-status-\(appearance)")
-                // Press the actual SwiftUI button in this panel without posting a global mouse event.
-                let rect = window.contentLayoutRect
-                let center = window.convertPoint(toScreen: NSPoint(x: rect.midX, y: rect.midY))
-                let hit = window.contentView?.accessibilityHitTest(center)
-                let button = try XCTUnwrap(hit as? any NSAccessibilityProtocol, String(describing: hit))
-                XCTAssertEqual(button.accessibilityRole(), .button)
-                let value = try XCTUnwrap(button.accessibilityValue() as? String)
-                XCTAssertTrue(value.contains("% available") && value.contains("pageable"), value)
+                let content = try XCTUnwrap(window.contentView)
+                let button = try XCTUnwrap(findButton(in: content), String(describing: content.accessibilityChildren()))
+                let value = button.accessibilityValue() as? String ?? button.accessibilityValueDescription() ?? ""
+                XCTAssertTrue(value.contains("% available") && value.contains("pageable"), "Model Status value: \(value)")
                 XCTAssertTrue(button.accessibilityPerformPress())
 
                 let deadline = ContinuousClock.now + .seconds(3)
