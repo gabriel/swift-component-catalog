@@ -8,6 +8,7 @@ public struct WhatsAppSettingsView: View {
   @State private var connection: WhatsAppConnection
   @State private var groups: [WhatsAppGroup]
   @State private var search = ""
+  @ScaledMetric(relativeTo: .subheadline) private var permissionWidth: CGFloat = 48
   @State private var feedback: String?
   @State private var isWorking = false
   @State private var showsRemoveConfirmation = false
@@ -211,27 +212,52 @@ public struct WhatsAppSettingsView: View {
     let writable = saved.filter(\.write)
 
     return Section {
-      TextField("Search groups", text: $search)
-        .textFieldStyle(.roundedBorder)
+      HStack(spacing: 12) {
+        TextField("Search groups", text: $search)
+          .textFieldStyle(.roundedBorder)
+        if !available.isEmpty {
+          Group {
+            Text("Read").frame(width: permissionWidth)
+            Text("Write").frame(width: permissionWidth)
+          }
+          .font(.subheadline.weight(.medium))
+          .foregroundStyle(.secondary)
+        }
+      }
       ForEach(matches) { group in
         let access = saved.first { $0.id == group.id }
-        let label = byName[group.name]?.count == 1 ? group.name : "\(group.name) (\(group.id))"
+        let needsID = byName[group.name, default: []].count > 1
+        let label = needsID ? "\(group.name) (\(group.id))" : group.name
         let canGrant = listed.contains(group.id) && connection.isConnected
-        HStack(spacing: 16) {
-          Text(label)
-          Spacer()
+        HStack(spacing: 12) {
+          VStack(alignment: .leading, spacing: 2) {
+            Text(group.name)
+            if needsID {
+              Text(group.id)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+          }
+          .fixedSize(horizontal: false, vertical: true)
+          .frame(maxWidth: .infinity, alignment: .leading)
           Toggle("Read", isOn: Binding(
             get: { access?.read == true },
             set: { saveAccess(group.id, read: $0, write: access?.write == true) }
           ))
+          .labelsHidden()
           .fixedSize()
+          .frame(width: permissionWidth)
+          .help("Read in \(label)")
           .accessibilityLabel("Read in \(label)")
           .disabled(!canGrant && access?.read != true)
           Toggle("Write", isOn: Binding(
             get: { access?.write == true },
             set: { saveAccess(group.id, read: access?.read == true, write: $0) }
           ))
+          .labelsHidden()
           .fixedSize()
+          .frame(width: permissionWidth)
+          .help("Write in \(label)")
           .accessibilityLabel("Write in \(label)")
           .disabled(!canGrant && access?.write != true)
         }
