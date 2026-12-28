@@ -67,7 +67,7 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
                 @ViewBuilder kinds: () -> Kinds = { EmptyView() },
                 @ViewBuilder actions: @escaping (String) -> Actions = { _ in EmptyView() },
                 @ViewBuilder details: @escaping (String) -> Details) {
-        self.rows = LocalModelRow.catalogRows(rows)
+        self.rows = rows
         self._selection = selection
         self.capabilities = capabilities ?? Set(rows.flatMap(\.capabilities))
         self.allowsDownloadFilters = allowsDownloadFilters

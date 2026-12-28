@@ -34,25 +34,7 @@ public struct LocalModelRow: Identifiable {
     public let id: String
     let name: String
     let kind: String
-    private(set) var family: String
-
-    // Some community builds list the repository owner as their family.
-    // Only substitute a family present in this catalog, before filtering it.
-    static func catalogRows(_ rows: [Self]) -> [Self] {
-        let families = Dictionary(rows.map { ($0.familyKey, $0.family) }, uniquingKeysWith: { first, _ in first })
-        return rows.map { row in
-            guard let owner = row.descriptor?.repository?.split(separator: "/").first,
-                  owner.lowercased() == row.familyKey, let version = row.comparison.version,
-                  let range = row.name.range(of: version) else { return row }
-            let prefix = row.name[..<range.lowerBound].trimmingCharacters(in: .whitespaces).lowercased()
-            guard let family = families[prefix] ?? prefix.split(separator: " ").last.flatMap({ families[String($0)] })
-            else { return row }
-            var result = row
-            result.family = family
-            return result
-        }
-    }
-
+    let family: String
     var versionGroup: String {
         guard let version = comparison.version?.trimmingCharacters(in: .whitespacesAndNewlines),
               !version.isEmpty else { return "Unversioned" }
@@ -73,11 +55,6 @@ public struct LocalModelRow: Identifiable {
         return "\(downloads.allTime.formatted()) all-time Hugging Face downloads across all files in \(source) as of \(downloads.asOf)."
     }
 
-    var summaryName: String {
-        guard let quant = comparison.quantization?.name else { return name }
-        let suffix = " (\(quant))"
-        return name.uppercased().hasSuffix(suffix) ? String(name.dropLast(suffix.count)) : name
-    }
     /// Keep secondary metrics available when the window is too narrow for all columns.
     var detailMetrics: String {
         let ram = memoryBytes.map { "Est. RAM " + compactRAM($0 / 1_073_741_824) }

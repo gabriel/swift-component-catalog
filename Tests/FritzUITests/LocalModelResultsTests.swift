@@ -13,13 +13,12 @@ final class LocalModelResultsTests: XCTestCase {
                      installed: Bool = false, running: Bool = false, capabilities: [String] = [],
                      category: AIModelCategory = .llm, state: LocalModelInstallState? = nil,
                      weights: UInt64? = nil, cache: UInt64? = nil, specs: [String: Any]? = nil,
-                     quantization: String? = nil, sha256: String? = nil, repository: String? = nil) throws -> LocalModelRow {
+                     quantization: String? = nil, sha256: String? = nil) throws -> LocalModelRow {
         var properties: [String: Any] = [
             "id": id, "name": id, "family": family ?? id, "size": memory * 1_000_000_000,
             "memory_gb": memory, "category": category.rawValue, "archived": archived,
             "license_url": "https://example.com/license", "capabilities": capabilities,
         ]
-        if let repository { properties["repository"] = repository }
         if let specs { properties["model_specs"] = specs }
         if let sha256 { properties["sha256"] = sha256 }
         if let quantization { properties["quantization"] = quantization }
@@ -106,7 +105,8 @@ final class LocalModelResultsTests: XCTestCase {
         XCTAssertEqual(good.score?.points, 97.3)
         XCTAssertEqual(poor.score?.points, 67.3)
         XCTAssertEqual(untested.score?.points, 96.1)
-        XCTAssertTrue(try XCTUnwrap(good.score).label.hasPrefix("≈"))
+        XCTAssertEqual(try XCTUnwrap(good.score).label, 97.3.formatted())
+        XCTAssertTrue(try XCTUnwrap(good.score).explanation.hasPrefix("Estimated score"))
         XCTAssertTrue(try XCTUnwrap(good.score).explanation.contains("other builds"))
 
         let stale = try row("Stale", specs: measured, sha256: String(repeating: "b", count: 64))
@@ -184,18 +184,6 @@ final class LocalModelResultsTests: XCTestCase {
         XCTAssertEqual(partial.comparison.version, "4")
         XCTAssertEqual(partial.comparison.activeParametersB, 3)
         XCTAssertNil(partial.score?.reference)
-    }
-
-    func testPublisherBuildsJoinTheRecognizedFamilyBeforeFiltering() throws {
-        let rows = try LocalModelRow.catalogRows([
-            row("Qwen4 7B", family: "Qwen"),
-            row("Publisher Qwen4 9B", family: "Publisher", repository: "Publisher/Qwen4-GGUF"),
-            row("Qwen4 12B", family: "Separate family", repository: "Publisher/Other-GGUF"),
-        ])
-        let results = LocalModelResults(rows, hardware: mac, layout: .families, query: "Publisher")
-        XCTAssertEqual(results.groups.map(\.title), ["Qwen"])
-        XCTAssertEqual(results.groups.first?.versions.map(\.title), ["4.x"])
-        XCTAssertEqual(rows.last?.family, "Separate family")
     }
 
     func testFamilyVersionsGroupMajorReleasesAndOnlyShuffleVisibleModels() throws {

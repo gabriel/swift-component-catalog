@@ -244,8 +244,22 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
 
         func outlineViewItemDidExpand(_ notification: Notification) {
             guard !updating, let item = notification.userInfo?["NSObject"] as? Item else { return }
-            if let id = item.branchID { parent.setCollapsed(id, false) }
-            else if let id = item.modelID, parent.selection != id { parent.selection = id }
+            if let id = item.branchID {
+                parent.setCollapsed(id, false)
+                // A family rebuilt while closed has never inserted its version rows.
+                // Restore them when AppKit finishes the user-initiated expansion.
+                if case .family = id, let outline = notification.object as? NSOutlineView {
+                    DispatchQueue.main.async { [weak self, weak item, weak outline] in
+                        guard let self, let item, let outline, outline.isItemExpanded(item),
+                              let group = parent.groups.first(where: { $0.id == id }) else { return }
+                        updating = true
+                        defer { updating = false }
+                        restoreDisclosure(item.children, groups: group.versions, in: outline)
+                    }
+                }
+            } else if let id = item.modelID, parent.selection != id {
+                parent.selection = id
+            }
         }
 
         func outlineViewItemDidCollapse(_ notification: Notification) {

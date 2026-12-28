@@ -22,7 +22,7 @@ struct LocalModelLine: View {
     // secondary column visible when space is tight. Version is menu-only.
     private var secondaryColumns: Set<LocalModelSort.Column> {
         let columns: [LocalModelSort.Column] = [.family, .memory, .context, .released]
-        let count = [890, 970, 1090, 1180].prefix { width >= $0 }.count
+        let count = [980, 1060, 1190, 1280].prefix { width >= $0 }.count
         if let column = sortedBy?.column, columns.contains(column) {
             return Set([column] + columns.filter { $0 != column }.prefix(max(0, count - 1)))
         }
@@ -34,7 +34,7 @@ struct LocalModelLine: View {
         HStack(spacing: 6) {
             column(.name) { row in
                 HStack(spacing: 6) {
-                    Text(row.summaryName).help([row.name, row.help].joined(separator: "\n"))
+                    Text(row.name).truncationMode(.middle).help([row.name, row.help].joined(separator: "\n"))
                     if !row.isChat { Text(row.kind).font(.caption).foregroundStyle(.secondary) }
                     if row.descriptor?.runtimeVerified == false {
                         Image(systemName: "exclamationmark.triangle").help("Unverified chat")
@@ -297,7 +297,7 @@ struct LocalModelLine: View {
 private extension LocalModelSort.Column {
     var help: String {
         switch self {
-        case .score: "Capability out of 100. ≈ marks an estimate. Expand a model for the tested files and hardware."
+        case .score: "Capability out of 100. Expand a model to see how the score was determined."
         case .popularity: "All-time Hugging Face downloads for the source repository. Variants share one count."
         case .download: "Download size in bytes."
         case .size: "Total model parameters. B means billion and M means million."
@@ -310,7 +310,7 @@ private extension LocalModelSort.Column {
 }
 
 extension LocalModelComparison.Score {
-    var label: String { (isEstimate ? "≈" : "") + points.formatted() }
+    var label: String { points.formatted() }
 
     var explanation: String {
         let basis: String

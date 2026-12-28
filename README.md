@@ -24,7 +24,7 @@ The examples use synthetic conversations, an in-memory model store and simulated
 
 ## Compare local models
 
-Local Models opens with the highest **Score** first. Expand a row to compare the tested files, hardware, quality and speed. Exact GGUF matches use the median quality from [Kingy AI’s Local AI Scoreboard](https://kingy.ai/local-ai-scoreboard/). The ≈ mark identifies estimates based on other builds of the same release, the upstream [Epoch AI ECI](https://epoch.ai/eci), size or a neutral starting value. For estimates, recorded chat checks on this file contribute 30% when present. Throughput stays separate. Choose **For This Mac** to prioritize hardware fit and verified chat.
+Local Models opens with the highest **Score** first. Expand a row to compare the tested files, hardware, quality and speed. Exact GGUF matches use the median quality from [Kingy AI’s Local AI Scoreboard](https://kingy.ai/local-ai-scoreboard/). Expanded rows identify estimates based on other builds of the same release, the upstream [Epoch AI ECI](https://epoch.ai/eci), size or a neutral starting value. For estimates, recorded chat checks on this file contribute 30% when present. Throughput stays separate. Choose **For This Mac** to prioritize hardware fit and verified chat.
 
 **Popularity** shows all-time Hugging Face downloads across the source repository. Hover for its name and the snapshot date. All variants in one repository share its count. A dash means unavailable. Sort by **Popularity** for most downloads first or **Download** for file size. Both rankings stay visible in narrow windows.
 
