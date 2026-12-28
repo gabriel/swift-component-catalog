@@ -14,14 +14,27 @@ struct LocalModelLine: View {
     var row: LocalModelRow?
     let hardware: LocalModelHardware
     let sortedBy: LocalModelSort?
+    let width: CGFloat
     var sort: ((LocalModelSort.Column) -> Void)?
     var expanded = false
 
+    // Summary and header always use the same width. Keep the selected
+    // secondary column visible when space is tight. Version is menu-only.
+    private var secondaryColumns: Set<LocalModelSort.Column> {
+        let columns: [LocalModelSort.Column] = [.family, .memory, .context, .released]
+        let count = [890, 970, 1090, 1180].prefix { width >= $0 }.count
+        if let column = sortedBy?.column, columns.contains(column) {
+            return Set([column] + columns.filter { $0 != column }.prefix(max(0, count - 1)))
+        }
+        return Set(columns.prefix(count))
+    }
+
     var body: some View {
-        HStack(spacing: 10) {
+        let secondary = secondaryColumns
+        HStack(spacing: 6) {
             column(.name) { row in
                 HStack(spacing: 6) {
-                    Text(row.name).help([row.name, row.help].joined(separator: "\n"))
+                    Text(row.summaryName).help([row.name, row.help].joined(separator: "\n"))
                     if !row.isChat { Text(row.kind).font(.caption).foregroundStyle(.secondary) }
                     if row.descriptor?.runtimeVerified == false {
                         Image(systemName: "exclamationmark.triangle").help("Unverified chat")
@@ -36,50 +49,102 @@ struct LocalModelLine: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Group {
-                if let row { fit(row) }
-                else { Text("This Mac").font(.caption.weight(.medium)).foregroundStyle(.secondary) }
-            }
-            .frame(width: 104, alignment: .leading)
-            column(.released) { row in
-                Text(row.releaseDate ?? "—").monospacedDigit().foregroundStyle(.secondary)
-            }.frame(width: 86, alignment: .leading)
-            column(.memory) { row in
-                if let descriptor = row.descriptor {
-                    let estimate = localMemory(for: descriptor, quantized: row.quantized)
-                    Text(estimate.title).help(estimate.details).accessibilityLabel(estimate.details)
-                        .monospacedDigit()
-                } else if let memory = row.reference?.memory {
-                    Text(memory.title).help(memory.details).accessibilityLabel(memory.details)
-                        .monospacedDigit()
+            column(.score) { row in
+                if let score = row.score {
+                    Text(score.label).monospacedDigit().fontWeight(.medium)
+                        .accessibilityLabel(score.explanation).help(score.explanation)
                 } else {
-                    Text("—").help("RAM estimate unavailable.")
+                    Text("—").help("Chat capability scores apply to language models.")
                 }
-            }.frame(width: 68, alignment: .leading)
-            column(.context) { row in
-                if let context = row.reference?.context {
-                    Text(context.title).help(context.details)
-                } else {
-                    let context = localContext(for: row)
-                    HStack(spacing: 5) {
-                        Text(context.title).help(context.details).accessibilityLabel(context.details)
-                        if let title = row.cache?.title {
-                            Text(title)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .help(row.kvCacheDetails)
-                                .accessibilityLabel("KV cache: \(title)")
+            }.frame(width: 54, alignment: .leading)
+            column(.popularity) { row in
+                Text(row.popularity?.formatted() ?? "—")
+                    .monospacedDigit().minimumScaleFactor(0.8)
+                    .accessibilityLabel("Popularity").accessibilityValue(row.popularityDetails)
+                    .help(row.popularityDetails)
+            }.frame(width: 88, alignment: .leading)
+            if secondary.contains(.family) {
+                column(.family) { row in
+                    Text(row.family).help(row.family)
+                }.frame(width: 88, alignment: .leading)
+            }
+            column(.size) { row in
+                Text(parameterCount(row.comparison.parametersB)).monospacedDigit()
+            }.frame(width: 45, alignment: .leading)
+            column(.active) { row in
+                Text(parameterCount(row.comparison.activeParametersB)).monospacedDigit()
+            }.frame(width: 51, alignment: .leading)
+            column(.quantization) { row in
+                Text(row.comparison.quantization?.format ?? "—")
+                    .help(row.comparison.quantization?.name ?? "Unknown quantization")
+            }.frame(width: 66, alignment: .leading)
+            column(.variant) { row in
+                Text(row.comparison.quantization?.variant ?? "—")
+                    .help(row.comparison.quantization?.name ?? "Unknown quantization")
+            }.frame(width: 55, alignment: .leading)
+            // At minimum width a manually selected secondary metric takes
+            // the hardware column's place. Keep both rankings visible.
+            if width >= 890 || secondary.isEmpty {
+                Group {
+                    if let row { fit(row) }
+                    else { Text("This Mac").font(.caption.weight(.medium)).foregroundStyle(.secondary) }
+                }
+                .frame(width: 104, alignment: .leading)
+            }
+            if secondary.contains(.released) {
+                column(.released) { row in
+                    Text(row.releaseDate ?? "—").monospacedDigit().foregroundStyle(.secondary)
+                }.frame(width: 86, alignment: .leading)
+            }
+            if secondary.contains(.memory) {
+                column(.memory) { row in
+                    if let descriptor = row.descriptor {
+                        let estimate = localMemory(for: descriptor, quantized: row.quantized)
+                        Text(estimate.title).help(estimate.details).accessibilityLabel(estimate.details)
+                            .monospacedDigit()
+                    } else if let memory = row.reference?.memory {
+                        Text(memory.title).help(memory.details).accessibilityLabel(memory.details)
+                            .monospacedDigit()
+                    } else {
+                        Text("—").help("RAM estimate unavailable.")
+                    }
+                }.frame(width: 68, alignment: .leading)
+            }
+            if secondary.contains(.context) {
+                column(.context) { row in
+                    if let context = row.reference?.context {
+                        Text(context.title).help(context.details)
+                    } else {
+                        let context = localContext(for: row)
+                        HStack(spacing: 5) {
+                            Text(context.title).help(context.details).accessibilityLabel(context.details)
+                            if let title = row.cache?.title {
+                                Text(title)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .help(row.kvCacheDetails)
+                                    .accessibilityLabel("KV cache: \(title)")
+                            }
                         }
                     }
-                }
-            }.frame(width: 118, alignment: .leading)
+                }.frame(width: 118, alignment: .leading)
+            }
             column(sortedBy?.column == .status ? .status : .download) { row in
                 download(row)
-            }.frame(width: 114, alignment: .leading)
+            }.frame(width: 102, alignment: .leading)
         }
         .font(.callout)
         .lineLimit(1)
         .contentShape(Rectangle())
+    }
+
+    private func parameterCount(_ billions: Double?) -> String {
+        guard let billions else { return "—" }
+        let format = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...2))
+        if billions < 0.5 {
+            return (billions * 1000).formatted(format) + "M"
+        }
+        return billions.formatted(format) + "B"
     }
 
     @ViewBuilder private func column<Cell: View>(
@@ -101,6 +166,7 @@ struct LocalModelLine: View {
                 .foregroundStyle(sortedBy?.column == column ? .primary : .secondary)
             }
             .buttonStyle(.plain)
+            .help(column.help)
             .accessibilityLabel("Sort by \(column.title)")
             .accessibilityValue(sortedBy?.column != column ? "" : sortedBy?.order == .reverse ? "Descending" : "Ascending")
         }
@@ -225,5 +291,100 @@ struct LocalModelLine: View {
                     "Last window on this Mac: \(fit.formatted()) tokens. \(maximumDetails) Available memory can change between chats.")
         }
         return (title, "\(maximumDetails) Chat fits the window to available memory when the model loads.")
+    }
+}
+
+private extension LocalModelSort.Column {
+    var help: String {
+        switch self {
+        case .score: "Capability out of 100. ≈ marks an estimate. Expand a model for the tested files and hardware."
+        case .popularity: "All-time Hugging Face downloads for the source repository. Variants share one count."
+        case .download: "Download size in bytes."
+        case .size: "Total model parameters. B means billion and M means million."
+        case .active: "Parameters active per token, including published effective counts."
+        case .quantization: "GGUF quantization method and precision, such as IQ3 or Q4_K."
+        case .variant: "Quantization grade from XXS to XXL, where available."
+        default: "Sort by \(title)"
+        }
+    }
+}
+
+extension LocalModelComparison.Score {
+    var label: String { (isEstimate ? "≈" : "") + points.formatted() }
+
+    var explanation: String {
+        let basis: String
+        if let benchmark {
+            if benchmark.isExact {
+                let source = benchmark.source.measurements.count == 1 ? "result" : "median"
+                return "Score \(label)/100 · Kingy AI \(source) for this file"
+            }
+            let median = benchmark.median.formatted(.number.precision(.fractionLength(0...1)))
+            basis = "Kingy AI median \(median) for other builds of this model"
+        } else if let reference {
+            basis = "Epoch AI ECI \(reference.score.formatted()) for \(reference.model) before quantization (\(reference.asOf))"
+        } else if parametersB != nil {
+            basis = "Size estimate without a matching benchmark"
+        } else {
+            basis = "Neutral starting value of 50 without a known size or benchmark"
+        }
+        let local = checks.map { "\($0)/3 chat checks on this file (30% of score)" } ?? "No local chat checks"
+        return "Estimated score \(points.formatted())/100 · \(basis) · \(local)"
+    }
+}
+
+struct LocalModelScoreDetails: View {
+    let score: LocalModelComparison.Score
+    let compact: Bool
+    @State private var showingResults = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(score.explanation).foregroundStyle(.secondary)
+                if let source = score.benchmark?.source {
+                    if compact {
+                        Spacer(minLength: 0)
+                        Button("Benchmarks") { showingResults = true }
+                            .buttonStyle(.link).fixedSize()
+                            .accessibilityLabel("Show benchmark results")
+                            .popover(isPresented: $showingResults) {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    scoreboard(source)
+                                    measurements(source)
+                                }
+                                .fixedSize()
+                                .padding()
+                            }
+                    } else {
+                        scoreboard(source)
+                    }
+                }
+            }
+            if !compact, let source = score.benchmark?.source { measurements(source) }
+        }
+        .font(.callout)
+    }
+
+    private func scoreboard(_ source: LocalModelSpecs.KingyBenchmark) -> some View {
+        Link("Kingy AI Scoreboard", destination: URL(string: "https://kingy.ai/local-ai-scoreboard/")!)
+            .help("Nine tasks run three times each · \(source.edition)")
+    }
+
+    private func measurements(_ source: LocalModelSpecs.KingyBenchmark) -> some View {
+        Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 3) {
+            ForEach(source.measurements.indices, id: \.self) { index in
+                let run = source.measurements[index]
+                GridRow {
+                    Text("\(run.score.formatted())/100")
+                    Text("\(run.tokensPerSecond.formatted()) tokens/s")
+                    Text(run.hardware)
+                    Text(run.file).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                }
+                .accessibilityElement(children: .combine)
+                .help("\(run.file) · llama.cpp · \(run.tested)")
+            }
+        }
+        .font(.caption).monospacedDigit()
     }
 }

@@ -1,3 +1,4 @@
+import FritzChatCore
 import FritzModelCore
 @testable import FritzChatUI
 import SwiftUI
@@ -11,12 +12,16 @@ final class LocalModelResultsTests: XCTestCase {
                      passed: Int? = nil, archived: Bool = false, verified: Bool? = nil, tested: Bool = false,
                      installed: Bool = false, running: Bool = false, capabilities: [String] = [],
                      category: AIModelCategory = .llm, state: LocalModelInstallState? = nil,
-                     weights: UInt64? = nil, cache: UInt64? = nil) throws -> LocalModelRow {
+                     weights: UInt64? = nil, cache: UInt64? = nil, specs: [String: Any]? = nil,
+                     quantization: String? = nil, sha256: String? = nil) throws -> LocalModelRow {
         var properties: [String: Any] = [
             "id": id, "name": id, "family": family ?? id, "size": memory * 1_000_000_000,
             "memory_gb": memory, "category": category.rawValue, "archived": archived,
             "license_url": "https://example.com/license", "capabilities": capabilities,
         ]
+        if let specs { properties["model_specs"] = specs }
+        if let sha256 { properties["sha256"] = sha256 }
+        if let quantization { properties["quantization"] = quantization }
         if let weights { properties["size"] = weights }
         if let cache {
             properties["kv_cache_estimate"] = ["tokens": 262_144, "standard_bytes": cache] as [String: Any]
@@ -38,6 +43,173 @@ final class LocalModelResultsTests: XCTestCase {
         let pin = try JSONDecoder().decode(NativeModelDescriptor.self, from: data)
         return LocalModelRow(id: id, name: id, help: "", descriptor: pin, status: nil,
                              isRunning: running, installed: installed, isChat: category == .llm, download: state)
+    }
+
+    func testDefaultScoreUsesTheBaseReferenceAndOnlyThisFilesChatChecks() throws {
+        let specs: [String: Any] = [
+            "version": "4", "parameters_b": 35, "active_parameters_b": 3,
+            "base_eci": ["model": "Qwen4-35B-A3B", "score": 150.88, "as_of": "2026-12-27"] as [String: Any],
+        ]
+        let passed = try row("Qwen4 IQ3", family: "Qwen", memory: 64, passed: 3,
+                             specs: specs, quantization: "IQ3_XXS")
+        let failed = try row("Qwen4 IQ1", family: "Qwen", passed: 0, installed: true,
+                             specs: specs, quantization: "IQ1_M")
+        let untested = try row("Untested", specs: specs)
+        let unknown = try row("Imported")
+        let small = try row("Tiny 0.8B", passed: 3)
+        let input = [failed, small, unknown, passed, untested]
+        let result = LocalModelResults(input, hardware: mac)
+        XCTAssertEqual(result.groups.map(\.id), [.models])
+        XCTAssertEqual(result.rows.map(\.id), [passed.id, untested.id, failed.id, small.id, unknown.id])
+        XCTAssertEqual(result.rows.compactMap { $0.score?.points }, [94, 91, 64, 57, 50])
+        XCTAssertNil(unknown.score?.reference)
+        XCTAssertNil(unknown.score?.checks)
+        XCTAssertEqual(passed.comparison.version, "4")
+        XCTAssertEqual(passed.comparison.parametersB, 35)
+        XCTAssertEqual(passed.comparison.activeParametersB, 3)
+        XCTAssertEqual(passed.comparison.quantization?.format, "IQ3")
+        XCTAssertEqual(passed.comparison.quantization?.variant, "XXS")
+        let lowest = LocalModelResults(input, hardware: mac, sort: [.init(column: .score)])
+        XCTAssertEqual(lowest.rows.map(\.id), result.rows.reversed().map(\.id))
+        XCTAssertEqual(LocalModelResults(input, hardware: mac, runnable: true).rows.first?.id, untested.id)
+    }
+
+    func testConsumerResultsUseFileIdentityAndQualityIndependentlyOfThroughput() throws {
+        let digest = String(repeating: "a", count: 64)
+        func evidence(_ scores: [Double], exact: Bool = true, speed: Double = 35,
+                      edition: String = "v2-js0.3-2026-12-27-r2") -> [String: Any] {
+            let runs = scores.map { score in
+                ["file": "sample.gguf", "hardware": "Mac mini", "tested": "2026-12-23",
+                 "score": score, "tokens_per_second": speed] as [String: Any]
+            }
+            var source: [String: Any] = ["edition": edition, "measurements": runs]
+            if exact { source["file_sha256"] = digest }
+            return ["kingy": source, "base_eci": ["model": "Sample", "score": 140, "as_of": "2026-12-27"] as [String: Any]]
+        }
+
+        let measured = evidence([69.8, 73.8, 66.1])
+        let direct = try row("Direct", passed: 0, specs: measured, sha256: digest)
+        let fast = try row("Faster", passed: 3, specs: evidence([69.7], speed: 100), sha256: digest)
+        let same = try row("Same", specs: evidence([69.8], speed: 2), sha256: digest)
+        XCTAssertEqual(direct.score?.points, 69.8)
+        XCTAssertEqual(direct.score?.points, same.score?.points)
+        XCTAssertEqual(direct.score?.isEstimate, false)
+        XCTAssertFalse(try XCTUnwrap(direct.score).label.hasPrefix("≈"))
+        XCTAssertTrue(try XCTUnwrap(direct.score).explanation.contains("this file"))
+        XCTAssertEqual(LocalModelResults([fast, direct], hardware: mac).rows.first?.id, direct.id)
+
+        let proxy = evidence([96.5, 95.7], exact: false)
+        let good = try row("Three", passed: 3, specs: proxy)
+        let poor = try row("Zero", passed: 0, specs: proxy)
+        let untested = try row("None", specs: proxy)
+        XCTAssertEqual(good.score?.points, 97.3)
+        XCTAssertEqual(poor.score?.points, 67.3)
+        XCTAssertEqual(untested.score?.points, 96.1)
+        XCTAssertTrue(try XCTUnwrap(good.score).label.hasPrefix("≈"))
+        XCTAssertTrue(try XCTUnwrap(good.score).explanation.contains("other builds"))
+
+        let stale = try row("Stale", specs: measured, sha256: String(repeating: "b", count: 64))
+        XCTAssertNil(stale.score?.benchmark)
+        XCTAssertEqual(stale.score?.points, 80)
+        XCTAssertNil(try row("Missing hash", specs: measured).score?.benchmark)
+        for invalid in [evidence([]), evidence([101]), evidence([50], edition: "future")] {
+            let score = try XCTUnwrap(row("Unsupported", specs: invalid, sha256: digest).score)
+            XCTAssertNil(score.benchmark)
+            XCTAssertTrue(score.isEstimate)
+            XCTAssertEqual(score.points, 80)
+        }
+    }
+
+    func testPopularitySortsRepositoryTotalsWithoutChangingScoresOrDownloadSize() throws {
+        func listing(_ name: String, _ downloads: UInt64, bytes: UInt64) throws -> LocalModelRow {
+            let stats: [String: Any] = ["all_time": downloads, "as_of": "2026-12-27"]
+            return try row(name, weights: bytes, specs: ["hugging_face_downloads": stats])
+        }
+        let popular = try listing("Popular", 5_000_000_000, bytes: 10)
+        let second = try listing("Another variant", 5_000_000_000, bytes: 30)
+        let fewer = try listing("Fewer", 92, bytes: 20)
+        let zero = try listing("Zero", 0, bytes: 40)
+        let unknown = try row("Unknown", weights: 50)
+        let models = [unknown, popular, zero, second, fewer]
+        XCTAssertNil(unknown.popularity)
+        XCTAssertEqual(zero.popularity, 0)
+        XCTAssertTrue(popular.popularityDetails.contains("2026-12-27"))
+        XCTAssertEqual(Set(models.compactMap { $0.score?.points }).count, 1)
+        XCTAssertEqual(LocalModelSort.Column.popularity.initialOrder, .reverse)
+        func names(_ column: LocalModelSort.Column, _ order: SortOrder) throws -> [String] {
+            let data = try JSONEncoder().encode([LocalModelSort(column: column, order: order)])
+            let sort = try JSONDecoder().decode([LocalModelSort].self, from: data)
+            return LocalModelResults(models, hardware: mac, sort: sort).rows.map(\.name)
+        }
+        XCTAssertEqual(try names(.popularity, .reverse), ["Another variant", "Popular", "Fewer", "Zero", "Unknown"])
+        XCTAssertEqual(try names(.popularity, .forward), ["Zero", "Fewer", "Another variant", "Popular", "Unknown"])
+        XCTAssertEqual(try names(.download, .reverse), ["Unknown", "Zero", "Another variant", "Fewer", "Popular"])
+    }
+
+    func testMissingMetadataAndQuantizationLabelsSortNaturally() throws {
+        let small = try row("Qwen3.9 800M (IQ_1_M)", memory: 20)
+        let medium = try row("Qwen3.10 9B-A5B (Q4_K_S)", memory: 16)
+        let large = try row("Qwen4 35B-A3B (IQ3_XXS)", memory: 8)
+        let unknown = try row("Plain")
+        let rows = [unknown, large, medium, small]
+        let cases: [(LocalModelSort.Column, [LocalModelRow])] = [
+            (.version, [small, medium, large]), (.size, [small, medium, large]),
+            (.active, [large, medium]), (.quantization, [small, large, medium]),
+            (.variant, [large, medium, small]),
+        ]
+        for (column, expected) in cases {
+            for order in [SortOrder.forward, .reverse] {
+                let sort = LocalModelSort(column: column, order: order)
+                let result = LocalModelResults(rows, hardware: mac, sort: [sort])
+                let ids = (order == .forward ? expected : Array(expected.reversed())).map(\.id)
+                XCTAssertEqual(Array(result.rows.prefix(ids.count)).map(\.id), ids, "\(column) \(order)")
+                XCTAssertTrue(result.rows.suffix(rows.count - ids.count).contains { $0.id == unknown.id })
+            }
+        }
+        let file = LocalModelComparison(name: "Imported", file: "Inkling-2-Mini-UD-IQ3_XXS.gguf")
+        XCTAssertEqual(file.version, "2")
+        XCTAssertNil(file.parametersB)
+        XCTAssertEqual(file.quantization?.format, "UD-IQ3")
+        XCTAssertEqual(file.quantization?.variant, "XXS")
+        XCTAssertEqual(LocalModelComparison(name: "Small (Q4_0)").quantization?.name, "Q4_0")
+        XCTAssertEqual(LocalModelComparison(name: "Small (BF16)").quantization?.format, "BF16")
+        XCTAssertNil(LocalModelComparison(name: "Mystery-Q4_K_M").version)
+        XCTAssertNil(LocalModelComparison(name: "Qwen-7B-v2507").version)
+        XCTAssertEqual(LocalModelComparison.importedFamily(name: "My File", file: "Qwen-7B.gguf",
+                                                           repository: "org/repo"), "Qwen")
+        XCTAssertEqual(LocalModelComparison.importedFamily(name: "My File", file: "My-Model-IQ1_M.gguf",
+                                                           repository: nil), "GGUF")
+        let partial = try row("Qwen4 35B-A3B", specs: ["parameters_b": 35])
+        XCTAssertEqual(partial.comparison.version, "4")
+        XCTAssertEqual(partial.comparison.activeParametersB, 3)
+        XCTAssertNil(partial.score?.reference)
+    }
+
+    func testCollapsedFamiliesStayOutOfShuffleAndFocusIsExact() throws {
+        let input = try [
+            row("First", family: "Qwen", installed: true), row("Second", family: " qWEN "),
+            row("Related Qwen", family: "Qwen derivative"), row("Archived", family: "Qwen", archived: true),
+        ]
+        let hidden: Set<String> = ["qwen"]
+        let grouped = LocalModelResults(input, hardware: mac, layout: .families, collapsedFamilies: hidden)
+        XCTAssertEqual(grouped.groups.first?.rows.count, 2)
+        XCTAssertEqual(grouped.rows.map(\.id), ["Related Qwen"])
+        XCTAssertNil(grouped.randomID(excluding: "Related Qwen"))
+        let closed = LocalModelResults(input, hardware: mac, layout: .families, query: "First", collapsedFamilies: hidden)
+        XCTAssertEqual(closed.groups.count, 1)
+        XCTAssertTrue(closed.rows.isEmpty)
+        for layout in LocalModelLayout.allCases {
+            let focused = LocalModelResults(input, hardware: mac, layout: layout,
+                                            family: "QWEN", collapsedFamilies: hidden)
+            XCTAssertEqual(focused.rows.map(\.id), ["First", "Second"])
+            XCTAssertNil(focused.groups.first?.title)
+            XCTAssertEqual(focused.randomID(excluding: "First"), "Second")
+            let filtered = LocalModelResults(input, hardware: mac, layout: layout, query: "s",
+                                             family: "Qwen", download: .downloaded)
+            XCTAssertEqual(filtered.rows.map(\.id), ["First"])
+            let archived = LocalModelResults(input, hardware: mac, layout: layout, archive: true, family: "Qwen")
+            XCTAssertEqual(archived.rows.map(\.id), ["Archived"])
+        }
     }
 
     @MainActor func testInlineDetailsUseFewerLinesWhenGroupsFitSideBySide() throws {
@@ -67,7 +239,7 @@ final class LocalModelResultsTests: XCTestCase {
             row("Two", passed: 2), row("Recent", released: "2026-12-20", passed: 3),
             row("Measured", released: "2026-01-01", passed: 3, tested: true),
         ]
-        let list = LocalModelResults(rows, hardware: mac)
+        let list = LocalModelResults(rows, hardware: mac, sort: [])
         XCTAssertEqual(list.groups.map(\.id), [.picks, .models])
         XCTAssertEqual(list.groups.first?.rows.map(\.id), ["Measured", "Recent"])
         XCTAssertEqual(list.groups.last?.rows.map(\.id), ["Two", "New", "One", "Zero", "Too large"])
@@ -76,7 +248,7 @@ final class LocalModelResultsTests: XCTestCase {
         for other in [LocalModelHardware(memoryGB: 32, appleSilicon: true, chip: "Apple M2"),
                       LocalModelHardware(memoryGB: 64, appleSilicon: true, chip: "Apple M2 Pro"),
                       LocalModelHardware(memoryGB: 32, appleSilicon: true)] {
-            let result = LocalModelResults(Array(rows.suffix(2)), hardware: other)
+            let result = LocalModelResults(Array(rows.suffix(2)), hardware: other, sort: [])
             XCTAssertEqual(result.rows.map(\.id), ["Recent", "Measured"])
         }
     }
@@ -88,7 +260,7 @@ final class LocalModelResultsTests: XCTestCase {
             row("Large cache", memory: 32, passed: 3, weights: 16_810_000_000, cache: 17_336_762_368),
             row("Small cache", memory: 32, passed: 3, weights: 16_810_000_000, cache: 275_873_792),
         ]
-        let list = LocalModelResults(rows, hardware: mac)
+        let list = LocalModelResults(rows, hardware: mac, sort: [])
         XCTAssertEqual(list.groups.map(\.id), [.picks, .models])
         XCTAssertEqual(list.groups.first?.rows.map(\.id), ["Small cache"])
         XCTAssertEqual(list.groups.last?.rows.map(\.id), ["Large cache"])
@@ -129,7 +301,7 @@ final class LocalModelResultsTests: XCTestCase {
             row("A1", family: "Alpha", passed: 3), row("A2", family: " alpha ", passed: 3),
             row("B", passed: 3), row("C", passed: 3), row("D", passed: 3),
         ]
-        let list = LocalModelResults(rows, hardware: mac)
+        let list = LocalModelResults(rows, hardware: mac, sort: [])
         XCTAssertEqual(list.groups.first?.rows.map(\.id), ["A1", "B", "C"])
         XCTAssertEqual(list.groups.last?.rows.map(\.id), ["A2", "D"])
         let families = LocalModelResults(rows, hardware: mac, layout: .families)
@@ -142,7 +314,7 @@ final class LocalModelResultsTests: XCTestCase {
     func testMissingTestsAndNonChatEntriesNeverCreatePicks() throws {
         let rows = try [row("Unscored"), row("Failed runtime", passed: 3, verified: false),
                         row("Decision", passed: 3, category: .decision), row("Oversized", memory: 64, passed: 3)]
-        let list = LocalModelResults(rows, hardware: mac)
+        let list = LocalModelResults(rows, hardware: mac, sort: [])
         XCTAssertEqual(list.groups.map(\.id), [.models])
         XCTAssertEqual(list.rows.count, rows.count)
         let noMetal = LocalModelHardware(memoryGB: 32, appleSilicon: false, metalAvailable: false)
@@ -178,7 +350,7 @@ final class LocalModelResultsTests: XCTestCase {
         let rows = try [row("Archived", passed: 3, archived: true),
                         row("Installed", passed: 3, archived: true, installed: true),
                         row("Running", passed: 3, archived: true, running: true)]
-        let list = LocalModelResults(rows, hardware: mac)
+        let list = LocalModelResults(rows, hardware: mac, sort: [])
         XCTAssertEqual(list.groups.map(\.id), [.models])
         XCTAssertEqual(list.rows.map(\.id), ["Installed", "Running"])
         let archive = LocalModelResults(rows, hardware: mac, archive: true, download: .downloaded)

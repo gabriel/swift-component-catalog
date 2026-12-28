@@ -14,6 +14,7 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
     @Binding var selection: String?
     @Binding var lineInsets: EdgeInsets
     let detailHeight: CGFloat?
+    let setFamilyCollapsed: (String, Bool) -> Void
     @ViewBuilder let content: (LocalModelOutlineRow) -> Content
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -89,7 +90,6 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
                 expanded = nil
                 outline.usesAlternatingRowBackgroundColors = !roots.isEmpty
                 outline.reloadData()
-                for item in roots where item.isHeading { outline.expandItem(item) }
             } else {
                 for group in parent.groups {
                     for row in group.rows { models[row.id]?.row = .model(row) }
@@ -101,7 +101,19 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
                 }
             }
 
-            applySelection(parent.selection.flatMap { models[$0] }, in: outline, previousHeight: previousHeight)
+            // Filtering, sorting and changing layouts can replace every Item.
+            // The family key survives those reloads. Never reopen a hidden
+            // child just because it was selected before a collapse.
+            for (item, group) in zip(roots, parent.groups) where item.isHeading {
+                if group.collapsed {
+                    if outline.isItemExpanded(item) { outline.collapseItem(item) }
+                } else if !outline.isItemExpanded(item) {
+                    outline.expandItem(item)
+                }
+            }
+            let selected = parent.selection.flatMap { models[$0] }
+            let visible = selected.flatMap { outline.row(forItem: $0) >= 0 ? $0 : nil }
+            applySelection(visible, in: outline, previousHeight: previousHeight)
         }
 
         private func applySelection(_ selected: Item?, in outline: NSOutlineView, previousHeight: CGFloat?) {
@@ -183,11 +195,11 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
         }
 
         func outlineView(_ outlineView: NSOutlineView, shouldShowOutlineCellForItem item: Any) -> Bool {
-            (item as? Item)?.modelID != nil
+            (item as? Item)?.allowsDisclosure == true
         }
 
         func outlineView(_ outlineView: NSOutlineView, shouldCollapseItem item: Any) -> Bool {
-            (item as? Item)?.modelID != nil
+            (item as? Item)?.allowsDisclosure == true
         }
 
         func outlineView(_ outlineView: NSOutlineView, shouldSelectItem item: Any) -> Bool {
@@ -208,13 +220,21 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
         }
 
         func outlineViewItemDidExpand(_ notification: Notification) {
-            guard !updating, let id = (notification.userInfo?["NSObject"] as? Item)?.modelID else { return }
-            if parent.selection != id { parent.selection = id }
+            guard !updating, let item = notification.userInfo?["NSObject"] as? Item else { return }
+            if let key = item.familyKey { parent.setFamilyCollapsed(key, false) }
+            else if let id = item.modelID, parent.selection != id { parent.selection = id }
         }
 
         func outlineViewItemDidCollapse(_ notification: Notification) {
-            guard !updating, let id = (notification.userInfo?["NSObject"] as? Item)?.modelID else { return }
-            if parent.selection == id { parent.selection = nil }
+            guard !updating, let item = notification.userInfo?["NSObject"] as? Item else { return }
+            if let key = item.familyKey {
+                if let id = parent.selection, item.children.contains(where: { $0.modelID == id }) {
+                    parent.selection = nil
+                }
+                parent.setFamilyCollapsed(key, true)
+            } else if let id = item.modelID, parent.selection == id {
+                parent.selection = nil
+            }
         }
 
         // Each host is a separate SwiftUI root. Forward the scene environment
@@ -292,6 +312,13 @@ private final class Item: NSObject {
         return false
     }
 
+    var familyKey: String? {
+        if case .heading(.family(let key), _, _) = row { return key }
+        return nil
+    }
+
+    var allowsDisclosure: Bool { modelID != nil || familyKey != nil }
+
     var modelID: String? {
         if case .model(let model) = row { return model.id }
         return nil
@@ -307,8 +334,7 @@ private final class ModelOutlineView: NSOutlineView {
     override func layout() {
         super.layout()
         guard let scroll = enclosingScrollView, numberOfRows > 0 else { return }
-        let first = (item(atRow: 0) as? Item)?.isHeading == true ? 1 : 0
-        guard first < numberOfRows else { return }
+        guard let first = (0..<numberOfRows).first(where: { (item(atRow: $0) as? Item)?.modelID != nil }) else { return }
         let frame = convert(frameOfCell(atColumn: 0, row: first), to: scroll)
         guard frame.width > 0, frame.maxX <= scroll.bounds.width else { return }
         let left = frame.minX
@@ -321,6 +347,20 @@ private final class ModelOutlineView: NSOutlineView {
             guard let self, lastInsets == insets else { return }
             lineInsets?.wrappedValue = insets
         }
+    }
+
+    override func collapseItem(_ item: Any?, collapseChildren: Bool) {
+        guard let family = item as? Item, family.familyKey != nil else {
+            super.collapseItem(item, collapseChildren: collapseChildren)
+            return
+        }
+        // AppKit retains disclosure state for hidden descendants. Close the
+        // details while they are visible so reopening never selects them again.
+        if selectedRow >= 0, let selected = self.item(atRow: selectedRow) as? Item,
+           family.children.contains(where: { $0 === selected }) {
+            deselectAll(nil)
+        }
+        super.collapseItem(family, collapseChildren: true)
     }
 
     override func cancelOperation(_ sender: Any?) {

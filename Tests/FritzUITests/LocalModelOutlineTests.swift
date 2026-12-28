@@ -88,7 +88,13 @@ import XCTest
             try await Task.sleep(for: .milliseconds(15))
         } while ContinuousClock.now < deadline
         let outline = view as? NSOutlineView
-        let state = outline.map { "Rows \($0.numberOfRows), selection \($0.selectedRow), bounds \($0.visibleRect)" }
+        let state = outline.map { outline in
+            let row = outline.selectedRow + 1
+            let summary = "Rows \(outline.numberOfRows), selection \(outline.selectedRow), bounds \(outline.visibleRect)"
+            guard row > 0, row < outline.numberOfRows,
+                  let cell = outline.view(atColumn: 0, row: row, makeIfNecessary: false) else { return summary }
+            return summary + ", detail \(outline.frameOfCell(atColumn: 0, row: row)), cell \(cell.bounds), fitting \(cell.fittingSize)"
+        }
         XCTAssertTrue(condition(), state ?? "Catalog did not finish loading", file: file, line: line)
     }
 
@@ -98,7 +104,7 @@ import XCTest
             let first = try XCTUnwrap(outline.item(atRow: 1))
             let second = try XCTUnwrap(outline.item(atRow: 2))
             XCTAssertEqual(outline.delegate?.outlineView?(outline, shouldSelectItem: heading), false)
-            XCTAssertTrue(outline.frameOfOutlineCell(atRow: 0).isEmpty)
+            XCTAssertFalse(outline.frameOfOutlineCell(atRow: 0).isEmpty)
             XCTAssertFalse(outline.frameOfOutlineCell(atRow: 1).isEmpty)
             XCTAssertGreaterThan(outline.frameOfCell(atColumn: 0, row: 1).width, 700)
 
@@ -126,6 +132,52 @@ import XCTest
         }
     }
 
+    func testFamilyDisclosureClosesSelectedDetailsAndSurvivesRegrouping() async throws {
+        try await withCatalog(count: 3, layout: .families) { catalog, outline, defaults in
+            let family = try XCTUnwrap(outline.item(atRow: 0))
+            catalog.selection = "2"
+            try await self.wait(in: outline) { outline.numberOfRows == 5 && outline.selectedRow == 2 }
+            outline.collapseItem(family)
+            try await self.wait(in: outline) {
+                catalog.selection == nil && outline.selectedRow == -1 && outline.numberOfRows == 1
+            }
+            // All matching families can be folded while the headings remain usable.
+            catalog.rows.append(Catalog.row(4))
+            defaults.set(LocalModelLayout.list.rawValue, forKey: "localModels.layout")
+            try await self.wait(in: outline) { outline.numberOfRows == 4 }
+            defaults.set(LocalModelLayout.families.rawValue, forKey: "localModels.layout")
+            try await self.wait(in: outline) { outline.numberOfRows == 1 }
+            outline.expandItem(try XCTUnwrap(outline.item(atRow: 0)))
+            try await self.wait(in: outline) { outline.numberOfRows == 5 }
+            XCTAssertNil(catalog.selection)
+            XCTAssertEqual(outline.selectedRow, -1)
+        }
+    }
+
+    func testReopeningJustCollapsedFamilyDoesNotRestoreSelectionOrDetails() async throws {
+        try await withCatalog(count: 3, layout: .families) { catalog, outline, _ in
+            let family = try XCTUnwrap(outline.item(atRow: 0))
+            catalog.selection = "2"
+            try await self.wait(in: outline) {
+                catalog.selection == "2" && outline.selectedRow >= 0 && outline.numberOfRows == 5
+            }
+            let selectedModel = try XCTUnwrap(outline.item(atRow: outline.selectedRow))
+            XCTAssertTrue(outline.isItemExpanded(selectedModel))
+
+            outline.collapseItem(family)
+            try await self.wait(in: outline) {
+                catalog.selection == nil && outline.selectedRow == -1 && outline.numberOfRows == 1
+            }
+            XCTAssertFalse(outline.isItemExpanded(selectedModel))
+            outline.expandItem(family)
+            try await self.wait(in: outline) { outline.numberOfRows == 4 && outline.isItemExpanded(family) }
+
+            XCTAssertNil(catalog.selection)
+            XCTAssertEqual(outline.selectedRow, -1)
+            XCTAssertFalse(outline.isItemExpanded(selectedModel))
+        }
+    }
+
     func testSelectionRevealsOffscreenDetailsAndSurvivesRegrouping() async throws {
         try await withCatalog(count: 40) { catalog, outline, defaults in
             catalog.selection = "40"
@@ -149,27 +201,44 @@ import XCTest
             try await self.wait(in: outline) {
                 catalog.lastSetup != nil && outline.numberOfRows == 4 && outline.rect(ofRow: 1).height >= catalog.detailHeight
             }
+            let cell = try XCTUnwrap(outline.view(atColumn: 0, row: 1, makeIfNecessary: false))
+            // The cell's unconstrained fitting size always puts both groups on
+            // one line. Use the fixture's known heights at each window width.
+            let insets = outline.frameOfCell(atColumn: 0, row: 1).height - catalog.detailHeight
+            @MainActor func detailFits(_ height: CGFloat) -> Bool {
+                abs(outline.frameOfCell(atColumn: 0, row: 1).height - insets - height) < 1
+            }
             let session = try XCTUnwrap(catalog.lastSetup)
             catalog.lastSetup = nil
             // A background inventory check changes the setup controls alone.
             // It does not publish transfer progress to the catalog.
             catalog.detailHeight = 160
-            try await self.wait(in: outline) { catalog.lastSetup != nil && outline.rect(ofRow: 1).height >= 160 }
+            try await self.wait(in: outline) {
+                catalog.lastSetup != nil && outline.rect(ofRow: 1).height >= 160 && detailFits(catalog.detailHeight)
+            }
             XCTAssertEqual(catalog.lastSetup, session)
             catalog.lastSetup = nil
             catalog.rows[0] = Catalog.row(1, downloaded: 42)
             catalog.detailHeight = 92
-            try await self.wait(in: outline) { catalog.lastSetup != nil && outline.rect(ofRow: 1).height < 160 }
+            try await self.wait(in: outline) {
+                catalog.lastSetup != nil && outline.rect(ofRow: 1).height < 160 && detailFits(catalog.detailHeight)
+            }
             XCTAssertEqual(catalog.lastSetup, session)
             XCTAssertEqual(catalog.selection, "1")
 
             let window = try XCTUnwrap(outline.window)
             window.setContentSize(.init(width: 1100, height: 400))
-            try await self.wait(in: outline) { outline.rect(ofRow: 1).height < catalog.detailHeight }
+            try await self.wait(in: outline) {
+                outline.rect(ofRow: 1).height < catalog.detailHeight && detailFits(catalog.detailHeight / 2)
+            }
             window.setContentSize(.init(width: 860, height: 400))
-            try await self.wait(in: outline) { outline.rect(ofRow: 1).height >= catalog.detailHeight }
+            try await self.wait(in: outline) {
+                outline.rect(ofRow: 1).height >= catalog.detailHeight && detailFits(catalog.detailHeight)
+            }
             XCTAssertEqual(catalog.selection, "1")
 
+            XCTAssertTrue(outline.view(atColumn: 0, row: 1, makeIfNecessary: false) === cell)
+            XCTAssertEqual(catalog.lastSetup, session)
             catalog.rows.removeFirst()
             try await self.wait(in: outline) { outline.numberOfRows == 2 && catalog.selection == nil }
             XCTAssertEqual(outline.selectedRow, -1)

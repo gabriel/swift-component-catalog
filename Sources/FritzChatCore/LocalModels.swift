@@ -159,6 +159,7 @@ public struct LocalModelUsage: Decodable, Equatable, Sendable {
 public typealias KVCacheEstimate = ModelCatalogTypes.KVCacheEstimate
 public typealias LocalModelVerification = ModelCatalogTypes.LocalModelVerification
 public typealias LocalModelEvaluation = ModelCatalogTypes.LocalModelEvaluation
+public typealias LocalModelSpecs = ModelCatalogTypes.LocalModelSpecs
 public typealias NativeCatalogUpdates = ModelCatalogUpdates.CatalogUpdates
 public typealias NativeCatalogRelease = ModelCatalogUpdates.CatalogRelease
 
@@ -267,6 +268,11 @@ public struct ModelGuidance: Sendable {
 public protocol LocalModelMetadata: Sendable {
     var name: String { get }
     var family: String { get }
+    var repository: String? { get }
+    var modelSpecs: LocalModelSpecs? { get }
+    var quantization: String? { get }
+    var modelFilename: String? { get }
+    var modelSHA256: String? { get }
     var size: UInt64 { get }
     var residentWeightBytes: UInt64 { get }
     var memoryGB: Int { get }
@@ -285,6 +291,15 @@ public protocol LocalModelMetadata: Sendable {
 }
 
 public extension LocalModelMetadata {
+    var repository: String? { nil }
+    var modelSpecs: LocalModelSpecs? { nil }
+    var quantization: String? { nil }
+    var modelFilename: String? { nil }
+    var modelSHA256: String? { nil }
+    var comparison: LocalModelComparison {
+        LocalModelComparison(name: name, file: modelFilename, sha256: modelSHA256, specs: modelSpecs,
+                             quantization: quantization, evaluation: localEvaluation)
+    }
     var isArchived: Bool { false }
     var localEvaluation: LocalModelEvaluation? { nil }
     var hardwareVerifications: [LocalModelVerification]? { nil }
