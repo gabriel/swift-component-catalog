@@ -14,14 +14,17 @@ package extension LocalModelMetadata {
 
 package extension LocalModelHardware {
     enum Fit {
-        case needsMetal, belowRecommendation, insufficientMemory, reducedContext, likely
+        case needsMetal, belowRecommendation, insufficientMemory, mayFit, reducedContext, likely
     }
 
     func fit(for model: any LocalModelMetadata, quantized: Bool = false) -> Fit {
         if model.requiresMetal && !metalAvailable { return .needsMetal }
         if memoryGB < model.memoryGB { return .belowRecommendation }
         let budget = memoryBudget(requiresMetal: model.requiresMetal)
-        guard model.residentWeightBytes < budget else { return .insufficientMemory }
+        if model.residentWeightBytes >= budget {
+            let limit = maximumMemoryBudget(requiresMetal: model.requiresMetal)
+            return budget > 0 && model.residentWeightBytes < limit ? .mayFit : .insufficientMemory
+        }
         // A shorter window can shrink the cache, never the resident weights.
         guard model.estimatedMemoryBytes(quantized: quantized) < Double(budget) else { return .reducedContext }
         return .likely

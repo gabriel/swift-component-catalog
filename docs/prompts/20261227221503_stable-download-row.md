@@ -71,3 +71,11 @@ The screenshot shows a reopened detail row clipped to one line under the install
 ## Delegated PR monitoring
 
 > Monitor the updated merged dependency pins on gabriel/swift-component-catalog PR #9 through all PR checks. Report success promptly so I can merge. If checks fail, coordinate fixes with me before editing, commit and push any needed fixes and recheck. Do not merge, run local app tests or launch apps. This prompt is logged.
+
+## User follow-up
+
+> Muse Glimmer has 12.5G est mem usage, but says "Low Memory".. I think Low Memory should be reserved for much titghter memory situatiojns
+
+## Delegated PR monitoring
+
+> Monitor the new memory warning on gabriel/swift-component-catalog PR #9 through all PR checks. Report success promptly so I can merge. If checks fail, coordinate fixes with me before editing, commit and push any needed fixes and recheck. Do not merge, run local app tests or launch apps. This prompt is logged.

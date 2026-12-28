@@ -219,6 +219,9 @@ struct LocalModelLine: View {
             case .belowRecommendation:
                 Text("\(model.memoryGB) GB rec.").foregroundStyle(FritzStatusColor.warning)
                     .help("\(model.memoryGB) GB recommended. This Mac has \(hardware.memoryGB) GB.")
+            case .mayFit:
+                Text("May fit").foregroundStyle(.secondary)
+                    .help("The weights exceed the current budget. Closing other apps may free enough memory. \(budget)")
             case .insufficientMemory:
                 Text("Low memory").foregroundStyle(FritzStatusColor.warning)
                     .help("The weights alone could use the entire memory budget. \(budget)")

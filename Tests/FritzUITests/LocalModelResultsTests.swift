@@ -334,9 +334,9 @@ final class LocalModelResultsTests: XCTestCase {
         // would leave too little memory if subtracted from a single pool.
         XCTAssertEqual(fit(available: 21), .likely)
         XCTAssertEqual(fit(available: 20), .reducedContext)
-        XCTAssertEqual(fit(available: 17), .insufficientMemory)
+        XCTAssertEqual(fit(available: 17), .mayFit)
         XCTAssertEqual(fit(available: 32, workingSet: 24), .reducedContext)
-        XCTAssertEqual(fit(available: 32, allocated: 4), .insufficientMemory)
+        XCTAssertEqual(fit(available: 32, allocated: 4), .mayFit)
         XCTAssertEqual(fit(available: 1), .insufficientMemory)
         XCTAssertEqual(fit(available: 32, allocated: 30), .insufficientMemory)
 
@@ -345,6 +345,25 @@ final class LocalModelResultsTests: XCTestCase {
         let smallMac = LocalModelHardware(memoryGB: 16, appleSilicon: true, recommendedWorkingSetBytes: 12 * gib)
         let smallModel = try XCTUnwrap(row("Small", weights: 8 * gib).descriptor)
         XCTAssertEqual(smallMac.fit(for: smallModel), .insufficientMemory)
+    }
+
+    func testTemporaryMemoryShortageDoesNotPromoteAModelToRunnable() throws {
+        let gib: UInt64 = 1 << 30
+        let glimmer = try row("Muse Glimmer", memory: 20, passed: 3, weights: 12 * gib, cache: gib / 2)
+        let model = try XCTUnwrap(glimmer.descriptor)
+        func hardware(available: UInt64) -> LocalModelHardware {
+            LocalModelHardware(memoryGB: 32, appleSilicon: true,
+                               availableMemoryBytes: available, recommendedWorkingSetBytes: 24 * gib)
+        }
+        let busy = hardware(available: 96 * gib / 10)
+        XCTAssertEqual(busy.fit(for: model), .mayFit)
+        XCTAssertTrue(LocalModelResults([glimmer], hardware: busy, runnable: true).rows.isEmpty)
+        XCTAssertEqual(LocalModelResults([glimmer], hardware: busy, sort: []).groups.first?.id, .models)
+        XCTAssertEqual(hardware(available: 2 * gib).fit(for: model), .insufficientMemory)
+        XCTAssertEqual(hardware(available: 14 * gib + 1).fit(for: model), .reducedContext)
+        XCTAssertEqual(hardware(available: 16 * gib).fit(for: model), .likely)
+        let tooLarge = try XCTUnwrap(row("At Metal limit", weights: 18 * gib).descriptor)
+        XCTAssertEqual(busy.fit(for: tooLarge), .insufficientMemory)
     }
 
     func testPicksAreDiverseAndFamiliesPreserveEveryVariant() throws {
