@@ -17,3 +17,7 @@ The screenshot shows the toolbar percentage, tooltip and Model Status popover on
 ## Idle popover coverage
 
 > Monitor the newest head of Swift Component Catalog PR #8 after adding the idle memory popover to the gallery. Verify the macOS build and staging checks through completion. Report the final SHA, results and run URL. Coordinate with me before any fixes. Do not merge, launch apps or run tests locally.
+
+## Verification with the current Local Models layout
+
+> Monitor every check on Catalog PR #8 after bringing in main’s Local Models layout fix. Report the final SHA, checks and run URL. Coordinate with me before edits. Do not merge, run tests locally or launch apps.
