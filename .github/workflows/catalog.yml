@@ -39,8 +39,8 @@ jobs:
           version: 2026.8.8
       - run: mise setup
       - run: mise build-tests
-      - name: Check local model ranking and filtering
-        run: swift test --skip-build --force-resolved-versions --filter LocalModelResultsTests
+      - name: Check local model ranking, filtering and memory
+        run: swift test --skip-build --force-resolved-versions --filter 'LocalModelResultsTests|ModelStatusMemoryTests'
       - name: Stage and inspect Component Catalog
         run: |
           mise build

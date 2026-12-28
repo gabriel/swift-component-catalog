@@ -1,0 +1,221 @@
+import FritzChatCore
+import Metal
+import SwiftUI
+
+func memorySize(_ bytes: UInt64) -> String {
+    let units: [(String, UInt64)] = [("GiB", 1 << 30), ("MiB", 1 << 20), ("KiB", 1 << 10)]
+    let unit = units.first { bytes >= $0.1 } ?? ("B", 1)
+    let value = Double(bytes) / Double(unit.1)
+    return "\(value.formatted(.number.precision(.fractionLength(0...2)))) \(unit.0)"
+}
+
+struct MemoryRow: View {
+    let label: String
+    let value: String
+
+    init(_ label: String, _ value: String) {
+        self.label = label
+        self.value = value
+    }
+
+    var body: some View {
+        HStack {
+            Text(label)
+            Spacer(minLength: 12)
+            Text(value).fixedSize()
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The most recent explicit load or send, independent of any resident model.
+public struct ModelMemoryAttempt {
+    public let modelName: String
+    public let operation: String
+    public let started = Date()
+    public var outcome: String?
+    public var peakPressure: DispatchSource.MemoryPressureEvent?
+    public var failure: LocalMemoryFailure?
+
+    public init(modelName: String, operation: String, pressure: DispatchSource.MemoryPressureEvent?) {
+        self.modelName = modelName
+        self.operation = operation
+        peakPressure = pressure
+    }
+}
+
+/// Only sampled while the popover is open. Metal allocations describe this process alone.
+struct MemoryReadings {
+    let pressure = LocalModelHardware.memoryPressure
+    let swap = LocalModelHardware.swapUsedBytes
+    let usable = LocalModelHardware.usableBytes
+    let traffic: String?
+    let metal: String?
+
+    init(memory: LocalModelHardware.MemoryStatus?, previous: LocalModelHardware.MemoryStatus?, inProcess: Bool) {
+        if let memory, let previous, memory.swapInBytes >= previous.swapInBytes, memory.swapOutBytes >= previous.swapOutBytes {
+            traffic = "\(memorySize(memory.swapInBytes - previous.swapInBytes)) / \(memorySize(memory.swapOutBytes - previous.swapOutBytes))"
+        } else { traffic = nil }
+        if inProcess, let device = MTLCreateSystemDefaultDevice(), device.hasUnifiedMemory {
+            metal = "\(memorySize(UInt64(device.currentAllocatedSize))) / \(memorySize(device.recommendedMaxWorkingSetSize))"
+        } else { metal = nil }
+    }
+}
+
+struct PressureLabel: View {
+    let pressure: DispatchSource.MemoryPressureEvent?
+
+    var body: some View {
+        switch pressure {
+        case .normal: Text("Normal").foregroundStyle(FritzStatusColor.success)
+        case .warning: Text("Warning").foregroundStyle(FritzStatusColor.warning)
+        case .critical: Text("Critical").foregroundStyle(FritzStatusColor.failure)
+        default: Text("Unavailable").foregroundStyle(.secondary)
+        }
+    }
+}
+
+struct SystemMemoryDetails: View {
+    let memory: LocalModelHardware.MemoryStatus?
+    let readings: MemoryReadings?
+
+    var body: some View {
+        VStack(spacing: 6) {
+            if let memory {
+                MemoryRow("Available / installed", "\(memorySize(memory.availableBytes)) / \(memorySize(memory.totalBytes))")
+                    .help("Includes memory macOS can reclaim by discarding caches or paging out app data.")
+                Group {
+                    MemoryRow("Free and cached", memorySize(memory.freeAndCachedBytes))
+                        .help("Unused, file-backed and purgeable pages. Speculative pages count once.")
+                    MemoryRow("Pageable app memory", memorySize(memory.pageableAppBytes))
+                        .help("In use by apps. macOS can compress these pages or move them to disk.")
+                    MemoryRow("Unused / VM usable", "\(memorySize(memory.unusedBytes)) / \(readings?.usable.map(memorySize) ?? "—")")
+                        .help("Unused pages exclude speculative file reads. VM usable excludes RAM reserved by the system.")
+                    MemoryRow("Wired / compressed", "\(memorySize(memory.wiredBytes)) / \(memorySize(memory.compressedBytes))")
+                    if let swap = readings?.swap {
+                        MemoryRow("Swap used", memorySize(swap))
+                        MemoryRow("Swap in / out", readings?.traffic ?? "—")
+                            .help("System-wide data moved since the previous reading, about one second ago.")
+                    }
+                }
+                .foregroundStyle(.secondary)
+            } else {
+                MemoryRow("Available / installed", "— / \(memorySize(ProcessInfo.processInfo.physicalMemory))")
+            }
+            if let metal = readings?.metal {
+                MemoryRow("Metal / recommended", metal)
+                    .help("Current allocations in this app and the recommended working set. Metal shares system memory with the CPU.")
+            }
+        }
+    }
+}
+
+struct AttemptDetails: View {
+    let attempt: ModelMemoryAttempt
+    let showName: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            MemoryRow("\(attempt.operation) · \(attempt.started.formatted(date: .omitted, time: .standard))", attempt.outcome ?? "In progress")
+                .fontWeight(.medium)
+            if showName { Text(attempt.modelName).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+            LabeledContent("Peak pressure") { PressureLabel(pressure: attempt.peakPressure) }
+                .help("Highest memory pressure observed during this attempt.")
+            if let failure = attempt.failure, let shortfall = failure.shortfallBytes, let fit = failure.fit {
+                let resource = failure.reason == .metal ? "Metal" : "Unified memory"
+                let mib = shortfall == 0 ? 0 : 1 + ((shortfall - 1) >> 20)
+                MemoryRow("\(resource) shortfall", "\(mib.formatted()) MiB")
+                    .foregroundStyle(FritzStatusColor.failure).fontWeight(.medium)
+                MemoryRow("Requested context", "\(fit.contextTokens.formatted()) tokens")
+                MemoryRow("Microbatch / KV cache", "\(fit.microbatchTokens.formatted()) / \(cacheName(fit.quantized))")
+                FitDetails(fit: fit)
+            }
+        }
+    }
+}
+
+func cacheName(_ quantized: Bool) -> String {
+    quantized ? "8-bit (Q8_0)" : "Standard"
+}
+
+private struct FitDetails: View {
+    let fit: LocalModelFit
+
+    var body: some View {
+        let resizing = fit.transferBytes > 0
+        let method = resizing ? "State transfer" : (fit.pageable ? "Minimum window" : "Automatic")
+        VStack(spacing: 6) {
+            MemoryRow(resizing ? "Resize estimates" : "Load estimates", method).fontWeight(.medium)
+            Group {
+                MemoryRow("Unified / budget", "\(memorySize(fit.systemBytes)) / \(memorySize(fit.systemLimitBytes))")
+                    .help("Estimated buffers including Metal, compared with the unified memory budget at the time of the fit.")
+                MemoryRow(fit.expandedMetal ? "Metal / raised budget" : "Metal / budget",
+                          "\(memorySize(fit.metalBytes)) / \(memorySize(fit.metalLimitBytes))")
+                    .help("The estimated device portion and its limit at load time. Already included in unified memory.")
+                if resizing {
+                    MemoryRow("State copied", memorySize(fit.transferBytes))
+                        .help("Resize estimates exclude weights that stayed loaded.")
+                }
+            }
+            .foregroundStyle(.secondary)
+        }
+    }
+}
+
+struct ModelMemoryDetails: View {
+    let memory: LocalModelMemory
+    let usage: LocalModelUsage?
+
+    var body: some View {
+        VStack(spacing: 6) {
+            MemoryRow("Model buffers", memorySize(memory.bufferBytes))
+                .fontWeight(.medium)
+                .help("Allocated weights, context and compute buffers. Excludes weights read on demand.")
+            Group {
+                MemoryRow("Model weights", memorySize(memory.weightBytes))
+                MemoryRow("KV cache & state", memorySize(memory.contextBytes))
+                    .help("Includes recurrent state on hybrid models.")
+                MemoryRow("Compute buffers", memorySize(memory.computeBytes))
+                if memory.mappedBytes > 0 {
+                    MemoryRow("Disk-backed weights", memorySize(memory.mappedBytes))
+                        .help("Read on demand from the model file. Excluded from model buffers.")
+                }
+            }
+            .foregroundStyle(.secondary)
+            Divider()
+            if let usage {
+                let used = usage.inputTokens + usage.outputTokens
+                let capacity = UInt64(memory.contextTokens)
+                let remaining = capacity - min(used, capacity)
+                MemoryRow("Context used", "\(used.formatted()) / \(capacity.formatted()) tokens").fontWeight(.medium)
+                MemoryRow("Input / output", "\(usage.inputTokens.formatted()) / \(usage.outputTokens.formatted()) tokens")
+                let reused = usage.cachedInputTokens
+                let fraction = usage.inputTokens > 0 ? Double(reused) / Double(usage.inputTokens) : 0
+                let percent = fraction.formatted(.percent.precision(.fractionLength(0...1)))
+                MemoryRow("Prompt reused", "\(reused.formatted()) / \(usage.inputTokens.formatted()) · \(percent)")
+                    .help("Prompt tokens reused from the previous call. These are part of the input count.")
+                MemoryRow("Context remaining", "\(remaining.formatted()) tokens")
+                    .help("Window minus the last input and output. The next message also needs room for a reply.")
+            } else {
+                MemoryRow("Context window", "\(memory.contextTokens.formatted()) tokens").fontWeight(.medium)
+            }
+            if let allocated = memory.allocatedTokens, allocated != memory.contextTokens {
+                MemoryRow("Allocated context", "\(allocated.formatted()) tokens")
+                    .help("The model or app limit can be lower than the allocated block.")
+            }
+            if memory.extraContextTokens > 0 {
+                MemoryRow("Extra usable space", "+\(memory.extraContextTokens.formatted()) tokens")
+                    .help("Space from rounding up the minimum window. Already included in the usable context.")
+            }
+            if let batch = memory.batchTokens, let micro = memory.microbatchTokens {
+                MemoryRow("Batch / microbatch", "\(batch.formatted()) / \(micro.formatted()) tokens")
+                    .help("Logical batch and physical batch reported by the loaded context.")
+            }
+            MemoryRow("KV cache precision", cacheName(memory.quantized))
+            if let fit = memory.fit {
+                Divider()
+                FitDetails(fit: fit)
+            }
+        }
+    }
+}

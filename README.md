@@ -32,6 +32,12 @@ Local Models opens with the highest **Score** first. Expand a row to compare the
 
 Select **Families** to browse the tree by family and major version. Expand **Qwen → 4.x** to compare Qwen4 builds. Click the filter icon on a family to compare its versions, even when collapsed. The family menu works in either layout. Return to **All Families** to restore the grouped view. Sort by total or active parameters, quantization or variant using the **List** column headers or the sort menu. In **Families**, the chosen metric replaces **Est. RAM**. Versions stay in model names. Choose **Version** in the sort menu for numeric ordering. The catalog remembers the layout, sort direction and collapsed families and versions.
 
+## Model Status
+
+The toolbar popover shows live memory pressure, free and cached pages, pageable app memory, compression and swap. For loaded models it separates actual buffers, context use, batch sizes, KV precision and reused prompt tokens from the estimates at load time. Expand the model by selecting its name.
+
+Pass `attempt` to `ModelStatusButton` to keep a rejected load and its limiting budget visible after unloading. Set `inProcess` only when the model runs in the UI process. Metal reports allocations for the calling process.
+
 ## Example source
 
 | Section | SwiftUI examples |
