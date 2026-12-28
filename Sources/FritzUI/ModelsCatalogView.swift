@@ -421,11 +421,11 @@ public struct ModelsCatalogView<Store: ModelsCatalogStore, Runtime: ModelsCatalo
             if location == .local { localCatalog }
             else { remoteModels }
             if let error = store.error ?? (location == .local ? modelSettingsError : nil) {
-                Text(error).foregroundStyle(.red).textSelection(.enabled).padding()
+                Text(error).foregroundStyle(FritzStatusColor.failure).textSelection(.enabled).padding()
             }
             if location == .local, let error = runtime.error ?? decisionInventoryError {
                 HStack {
-                    Text(error).foregroundStyle(.red).textSelection(.enabled)
+                    Text(error).foregroundStyle(FritzStatusColor.failure).textSelection(.enabled)
                     Button("Retry") { inventoryRevision += 1 }
                 }.padding()
             }
@@ -566,7 +566,7 @@ private struct OllamaListingDetails<Store: ModelsCatalogStore>: View {
                         .accessibilityLabel("Ollama download progress")
                 }
                 if let status { Text(status).foregroundStyle(.secondary) }
-                if let error { Text(error).foregroundStyle(.red) }
+                if let error { Text(error).foregroundStyle(FritzStatusColor.failure) }
             }
             .textSelection(.enabled)
             .padding(.horizontal, 24)

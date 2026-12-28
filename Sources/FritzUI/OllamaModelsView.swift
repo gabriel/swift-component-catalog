@@ -73,7 +73,7 @@ public struct OllamaModelsView<ModelDetails: View, ErrorContent: View>: View {
         }
       }
       .background(contentBackground)
-      .frame(height: 150)
+      .fixedSize(horizontal: false, vertical: true)
 
       Text("Download and run models using Ollama on this Mac.")
         .font(.callout).foregroundStyle(.secondary)

@@ -33,6 +33,8 @@ public struct ChatReply<Content: View, Actions: View>: View {
                 .accessibilityInputLabels(["Copy response"])
                 actions()
             }
+            // Align the first icon, not its 24-point hit area, with the reply text.
+            .padding(.leading, -5)
         }
         .onDisappear(perform: cancelCopyTask)
     }

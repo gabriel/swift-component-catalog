@@ -107,6 +107,12 @@ public struct ProviderPickerContent<Value>: View {
 
       ScrollView {
         VStack(spacing: 2) {
+          if filteredProviders.isEmpty {
+            Text("No matching providers")
+              .foregroundStyle(.secondary)
+              .frame(maxWidth: .infinity)
+              .padding(.top, 48)
+          }
           ForEach(filteredProviders) { provider in
             Button {
               onSelect(provider)
@@ -123,14 +129,17 @@ public struct ProviderPickerContent<Value>: View {
                 }
                 Spacer()
                 Image(systemName: "checkmark")
+                  .font(.body.weight(.semibold))
                   .opacity(provider.id == selection.id ? 1 : 0)
                   .accessibilityHidden(true)
               }
               .padding(.horizontal, 10)
-              .padding(.vertical, 7)
+              .padding(.vertical, 8)
               .background(
-                hoveredProvider == provider.id ? Color.primary.opacity(0.08) : Color.clear,
-                in: RoundedRectangle(cornerRadius: 6)
+                provider.id == selection.id
+                  ? style.selectionFill
+                  : hoveredProvider == provider.id ? style.hoverFill : Color.clear,
+                in: RoundedRectangle(cornerRadius: 10)
               )
               .contentShape(Rectangle())
             }
@@ -139,10 +148,11 @@ public struct ProviderPickerContent<Value>: View {
             .accessibilityAddTraits(provider.id == selection.id ? .isSelected : [])
           }
         }
-        .padding(6)
+        .padding(12)
       }
     }
     .frame(width: 500, height: 420, alignment: .top)
+    .background(style.background)
     .multilineTextAlignment(.leading)
     .onAppear { isSearchFocused = true }
   }

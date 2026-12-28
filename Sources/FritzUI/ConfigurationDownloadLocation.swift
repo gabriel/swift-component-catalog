@@ -96,7 +96,7 @@ public struct ModelStorageLocation: View {
                 .disabled(storage.isBusy || storage.info == nil)
             }
             if let error = storage.error {
-                Text(error).foregroundStyle(.red).font(.callout).textSelection(.enabled)
+                Text(error).foregroundStyle(FritzStatusColor.failure).font(.callout).textSelection(.enabled)
             }
             if let warning = storage.info?.warning { Text(warning).foregroundStyle(.secondary).font(.callout).textSelection(.enabled) }
         }
@@ -191,7 +191,7 @@ struct ModelStorageDestinationLabel: View {
             } else if storage.error == nil {
                 ProgressView().controlSize(.small)
             }
-            if let error = storage.error { Text(error).foregroundStyle(.red).font(.callout).textSelection(.enabled) }
+            if let error = storage.error { Text(error).foregroundStyle(FritzStatusColor.failure).font(.callout).textSelection(.enabled) }
         }
         .task { await storage.refresh() }
     }

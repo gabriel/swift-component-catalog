@@ -54,7 +54,7 @@ struct ProviderExportSheet<Store: ModelsCatalogStore>: View {
                     FormToggle("Include API Key", isOn: $includeKey)
                 } footer: {
                     if let error {
-                        Text(error).foregroundStyle(.red).textSelection(.enabled)
+                        Text(error).foregroundStyle(FritzStatusColor.failure).textSelection(.enabled)
                     } else if includeKey {
                         Text("The API key is visible in the preview and copied text.")
                     }
@@ -114,7 +114,7 @@ struct ConfigurationTransferSheet<Store: ModelsProviderStore>: View {
                     }
                 } footer: {
                     Text(guidance)
-                    if let error { Text(error).foregroundStyle(.red).textSelection(.enabled) }
+                    if let error { Text(error).foregroundStyle(FritzStatusColor.failure).textSelection(.enabled) }
                 }
                 if exported == nil {
                     Section {

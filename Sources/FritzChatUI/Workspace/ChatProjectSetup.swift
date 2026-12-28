@@ -53,7 +53,7 @@ public struct ChatProjectSettings<Content: View, Actions: View>: View {
     public var body: some View {
         FritzDialog(title, separatesActions: true) {
             GroupedForm { content }
-            if let error { Text(error).foregroundStyle(.red).padding(.horizontal, 24) }
+            if let error { Text(error).foregroundStyle(FritzStatusColor.failure).padding(.horizontal, 24) }
         } actions: {
             actions
         }
@@ -77,6 +77,7 @@ public struct ChatProjectSetup<Content: View, Advanced: View, Actions: View, Sec
     private let advanced: Advanced
     private let actions: Actions
     private let secondary: Secondary
+    @State private var viewportHeight: CGFloat = 0
 
     public init(name: String, firstProject: Bool, choosingModel: Bool,
                 modelTitle: String = "Choose a Chat Model", modelSymbol: String = "bubble.left.and.bubble.right.fill",
@@ -127,7 +128,7 @@ public struct ChatProjectSetup<Content: View, Advanced: View, Actions: View, Sec
                     .fixedSize(horizontal: false, vertical: true)
                     .scrollBounceBehavior(.basedOnSize)
                 if choosingModel { advanced }
-                if let error { Text(error).foregroundStyle(.red).padding(.horizontal, 24) }
+                if let error { Text(error).foregroundStyle(FritzStatusColor.failure).padding(.horizontal, 24) }
                 HStack(spacing: 12) {
                     if choosingModel {
                         FritzIconButton("Back", systemImage: "arrow.left", action: back)
@@ -150,9 +151,10 @@ public struct ChatProjectSetup<Content: View, Advanced: View, Actions: View, Sec
             }
             .frame(maxWidth: 500)
             .padding(24)
-            .frame(maxWidth: .infinity)
+            // Center short steps inside the document so the titlebar separator stays at the top.
+            .frame(maxWidth: .infinity, minHeight: viewportHeight)
         }
-        .defaultScrollAnchor(.center, for: .alignment)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewportHeight = $0 }
         .id(choosingModel)
         .background(FritzWindowStyle.contentBackground, in: .rect(cornerRadius: FritzWindowStyle.cornerRadius))
         .padding(8)

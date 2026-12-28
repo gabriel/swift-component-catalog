@@ -58,7 +58,7 @@ struct ButtonsExample: View {
             .disabled(!enabled)
             .fritzButtonSize(size)
             .controlSize(size)
-            LabeledContent("Last action", value: lastAction)
+            ExampleValue("Last action", value: lastAction)
         }
     }
 }
@@ -75,7 +75,7 @@ struct DialogsExample: View {
             Toggle("Title", isOn: $title)
             Toggle("Separate actions", isOn: $separated)
             Divider()
-            LabeledContent("Project", value: value)
+            ExampleValue("Project", value: value)
             FritzButton("Rename Project…", isPrimary: true) {
                 draft = value
                 presented = true
@@ -86,7 +86,7 @@ struct DialogsExample: View {
             FritzDialog(title ? "Rename Project" : nil, separatesActions: separated) {
                 VStack(alignment: .leading) {
                     TextField("Project name", text: $draft).textFieldStyle(.roundedBorder)
-                    if trimmed.isEmpty { Text("A project name is required.").foregroundStyle(.red) }
+                    if trimmed.isEmpty { Text("A project name is required.").foregroundStyle(FritzStatusColor.failure) }
                 }
                 .padding(.horizontal, 24)
             } actions: {
@@ -136,7 +136,7 @@ struct SearchExample: View {
                     }
                 }
             }
-            LabeledContent("Selected tags", value: "\(selected.count)")
+            ExampleValue("Selected tags", value: "\(selected.count)")
         }
     }
 }

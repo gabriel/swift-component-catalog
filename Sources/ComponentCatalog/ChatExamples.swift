@@ -162,7 +162,7 @@ struct ComposerExample: View {
                 SampleModelButton(selection: $chat.modelID)
             }
             if let error = chat.mentionError { ChatErrorMessage(content: error) }
-            LabeledContent("References", value: chat.draft.references.map(\.item.name).joined(separator: ", ").nonEmpty ?? "None")
+            ExampleValue("References", value: chat.draft.references.map(\.item.name).joined(separator: ", ").nonEmpty ?? "None")
             Divider()
             Text("Before model selection").font(.headline)
             ChatProviderSetupButton { chooseModel = true }
@@ -241,7 +241,7 @@ struct ActivityExample: View {
             }
             Divider()
             Text("Tool details").font(.headline)
-            details(tasks[0]).frame(height: 220)
+            details(tasks[0]).frame(height: 226).examplePanel(FritzWindowStyle.workspaceBackground)
         }
     }
 
@@ -276,11 +276,14 @@ struct MarkdownExample: View {
             TextEditor(text: $source)
                 .font(.system(.body, design: .monospaced))
                 .frame(height: 172)
-                .border(.separator)
+                .examplePanel()
                 .accessibilityLabel("Markdown source")
             Toggle("Selectable text", isOn: $selectable)
             Divider()
             ChatMarkdown(source, selectable: selectable, allowsAttachments: false)
+                .padding(20)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .examplePanel(FritzWindowStyle.workspaceBackground)
         }
     }
 }

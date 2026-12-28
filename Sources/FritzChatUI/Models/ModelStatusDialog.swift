@@ -79,7 +79,7 @@ public struct ModelStatusDialog<Details: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 if let error {
-                    Text(error).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                    Text(error).foregroundStyle(FritzStatusColor.failure).fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
                 }
             }

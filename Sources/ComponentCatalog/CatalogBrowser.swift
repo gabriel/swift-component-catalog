@@ -169,14 +169,46 @@ struct ExampleColumn<Content: View>: View {
         GeometryReader { proxy in
             // The real provider picker and Ollama panel have fixed widths. Keep all
             // controls reachable when an inspector narrows the detail column.
-            ScrollView([.horizontal, .vertical]) {
+            let overflows = proxy.size.width < minimumWidth + 56
+            ScrollView(overflows ? [.horizontal, .vertical] : .vertical) {
                 VStack(alignment: .leading, spacing: 24, content: content)
                     .frame(width: max(minimumWidth, min(660, proxy.size.width - 56)), alignment: .leading)
                     .padding(28)
-                    .frame(minWidth: proxy.size.width)
+                    .frame(minWidth: overflows ? proxy.size.width : nil, maxWidth: .infinity,
+                           minHeight: proxy.size.height, alignment: .top)
             }
             .scrollBounceBehavior(.basedOnSize)
         }
+    }
+}
+
+/// A label and its current value on one line. LabeledContent only separates them inside a Form.
+struct ExampleValue: View {
+    let title: String
+    let value: String
+
+    init(_ title: String, value: String) {
+        self.title = title
+        self.value = value
+    }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 16) {
+            Text(title)
+            Spacer(minLength: 0)
+            Text(value).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+extension View {
+    /// Outline a popover or sheet that an example shows inline.
+    func examplePanel(_ background: Color = .clear) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        return self.background(background)
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(.separator).allowsHitTesting(false) }
     }
 }
 
