@@ -25,3 +25,7 @@ The screenshot shows the toolbar percentage, tooltip and Model Status popover on
 ## Accessibility lookup in the idle test
 
 > Recheck Catalog PR #8 after the idle test switched to finding the button by accessibility role. Monitor all jobs to completion and report the SHA and run URL. Coordinate before editing. Do not merge, launch apps or run tests locally.
+
+## Native popover interaction
+
+> Recheck Catalog PR #8 after the native gallery adopted the panel-scoped click used by Fritz snapshots. Monitor every job to completion and report the SHA and run URL. Coordinate before any changes. Do not merge, launch apps or run tests locally.

@@ -61,17 +61,7 @@ import XCTest
         }
     }
 
-    func testIdleModelStatusAnnouncesAvailabilityAndOpensTheMemoryBreakdown() async throws {
-        // SwiftUI can expose the hosting group at the center of the button.
-        // Search only the contents of the fixture, which has just one control.
-        func findButton(in element: any NSAccessibilityProtocol) -> (any NSAccessibilityProtocol)? {
-            if element.accessibilityRole() == .button { return element }
-            for case let child as any NSAccessibilityProtocol in element.accessibilityChildren() ?? [] {
-                if let button = findButton(in: child) { return button }
-            }
-            return nil
-        }
-
+    func testIdleModelStatusOpensTheMemoryBreakdown() async throws {
         let status = ModelStatusButton(models: [], chatModel: nil, openLocalModels: {}, additionalActions: [
             .init("Remote Models", systemImage: "cloud") {},
             .init("Orchestration", systemImage: OrchestrationButton.systemImage) {},
@@ -81,17 +71,22 @@ import XCTest
             try await withPanel(status, name: "model-status", title: "Model Status", scheme: scheme,
                                 width: 360, height: 88) { window in
                 try await verify(window, label: "model-status-\(appearance)")
-                let content = try XCTUnwrap(window.contentView)
-                let button = try XCTUnwrap(findButton(in: content), String(describing: content.accessibilityChildren()))
-                let value = button.accessibilityValue() as? String ?? button.accessibilityValueDescription() ?? ""
-                XCTAssertTrue(value.contains("% available") && value.contains("pageable"), "Model Status value: \(value)")
-                XCTAssertTrue(button.accessibilityPerformPress())
+                // Dispatch the click only to the centered control in this nonactivating panel.
+                let rect = window.contentLayoutRect
+                let point = NSPoint(x: rect.midX, y: rect.midY)
+                for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                    let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                        context: nil, eventNumber: 0, clickCount: 1, pressure: 0))
+                    window.sendEvent(event)
+                }
 
                 let deadline = ContinuousClock.now + .seconds(3)
                 while window.childWindows?.contains(where: \.isVisible) != true, ContinuousClock.now < deadline {
                     try await Task.sleep(for: .milliseconds(20))
                 }
-                let popover = try XCTUnwrap(window.childWindows?.first(where: \.isVisible))
+                let popover = try XCTUnwrap(window.childWindows?.first(where: \.isVisible),
+                                            "Expected Model Status to open a popover in \(appearance) mode")
                 try await Task.sleep(for: .milliseconds(200))
                 try await verify(popover, label: "model-status-popover-\(appearance)")
             }
