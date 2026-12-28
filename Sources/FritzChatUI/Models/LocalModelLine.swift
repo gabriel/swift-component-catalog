@@ -177,6 +177,7 @@ struct LocalModelLine: View {
             if expanded {
                 Text(download == .checking ? "Preparing…" : download.downloadStatus ?? "")
                     .foregroundStyle(.secondary)
+                    .minimumScaleFactor(0.8)
                     .help(download.downloadStatus ?? "")
             } else {
                 HStack(spacing: 6) {

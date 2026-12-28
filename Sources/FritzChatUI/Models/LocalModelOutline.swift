@@ -78,7 +78,8 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
 
             // Preserve the live SwiftUI controls and scroll position during
             // progress updates. Only a different set or order needs a reload.
-            if !rootsMatch(parent.groups) {
+            let rebuilding = !rootsMatch(parent.groups)
+            if rebuilding {
                 models.removeAll(keepingCapacity: true)
                 roots = parent.groups.flatMap { items(for: $0) }
                 expanded = nil
@@ -96,7 +97,7 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
             }
 
             // Restore parent branches before their children after filtering or sorting.
-            restoreDisclosure(roots, groups: parent.groups, in: outline)
+            restoreDisclosure(roots, groups: parent.groups, in: outline, rebuilding: rebuilding)
             let selected = parent.selection.flatMap { models[$0] }
             let visible = selected.flatMap { outline.row(forItem: $0) >= 0 ? $0 : nil }
             applySelection(visible, in: outline, previousHeight: previousHeight)
@@ -117,14 +118,17 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
             return [Item(.heading(group.id, title, group.rows.count), children: children)]
         }
 
-        private func restoreDisclosure(_ items: [Item], groups: [LocalModelResults.Group], in outline: NSOutlineView) {
+        private func restoreDisclosure(_ items: [Item], groups: [LocalModelResults.Group],
+                                       in outline: NSOutlineView, rebuilding: Bool) {
             for (item, group) in zip(items, groups) where item.isHeading {
-                if group.collapsed {
-                    if outline.isItemExpanded(item) { outline.collapseItem(item) }
-                } else {
+                // AppKit retains the expansion of hidden descendants, but only
+                // after they have been inserted. Seed each new family's versions
+                // before folding it so a later disclosure restores the same tree.
+                if !group.collapsed || (rebuilding && !group.versions.isEmpty) {
                     if !outline.isItemExpanded(item) { outline.expandItem(item) }
-                    restoreDisclosure(item.children, groups: group.versions, in: outline)
+                    restoreDisclosure(item.children, groups: group.versions, in: outline, rebuilding: rebuilding)
                 }
+                if group.collapsed && outline.isItemExpanded(item) { outline.collapseItem(item) }
             }
         }
 
@@ -246,17 +250,6 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
             guard !updating, let item = notification.userInfo?["NSObject"] as? Item else { return }
             if let id = item.branchID {
                 parent.setCollapsed(id, false)
-                // A family rebuilt while closed has never inserted its version rows.
-                // Restore them when AppKit finishes the user-initiated expansion.
-                if case .family = id, let outline = notification.object as? NSOutlineView {
-                    DispatchQueue.main.async { [weak self, weak item, weak outline] in
-                        guard let self, let item, let outline, outline.isItemExpanded(item),
-                              let group = parent.groups.first(where: { $0.id == id }) else { return }
-                        updating = true
-                        defer { updating = false }
-                        restoreDisclosure(item.children, groups: group.versions, in: outline)
-                    }
-                }
             } else if let id = item.modelID, parent.selection != id {
                 parent.selection = id
             }
@@ -265,6 +258,9 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
         func outlineViewItemDidCollapse(_ notification: Notification) {
             guard !updating, let item = notification.userInfo?["NSObject"] as? Item else { return }
             if let id = item.branchID {
+                // A parent's collapse can also notify us about its hidden children.
+                if case .version = id, let outline = notification.object as? ModelOutlineView,
+                   outline.collapsingFamily { return }
                 if let selected = parent.selection, item.containsModel(selected) {
                     parent.selection = nil
                 }
@@ -393,6 +389,8 @@ private final class ModelOutlineView: NSOutlineView {
         }
     }
 
+    private(set) var collapsingFamily = false
+
     override func collapseItem(_ item: Any?, collapseChildren: Bool) {
         // Close the selected detail before hiding it. Recursively collapsing
         // the family would also discard the user's individual version choices.
@@ -402,6 +400,9 @@ private final class ModelOutlineView: NSOutlineView {
             deselectAll(nil)
             super.collapseItem(selected, collapseChildren: false)
         }
+        let previous = collapsingFamily
+        if case .family = (item as? Item)?.branchID { collapsingFamily = true }
+        defer { collapsingFamily = previous }
         super.collapseItem(item, collapseChildren: collapseChildren)
     }
 

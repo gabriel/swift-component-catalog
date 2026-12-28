@@ -150,8 +150,17 @@ import XCTest
             try await self.wait(in: outline) { outline.numberOfRows == 4 }
             defaults.set(LocalModelLayout.families.rawValue, forKey: "localModels.layout")
             try await self.wait(in: outline) { outline.numberOfRows == 1 }
-            outline.expandItem(try XCTUnwrap(outline.item(atRow: 0)))
+            if let data = defaults.data(forKey: "localModels.collapsedVersions") {
+                let closed = try JSONDecoder().decode(Set<LocalModelResults.Version>.self, from: data)
+                XCTAssertEqual(closed, [], "Folding a family should preserve version preferences")
+            }
+            let restoredFamily = try XCTUnwrap(outline.item(atRow: 0))
+            outline.expandItem(restoredFamily)
             try await self.wait(in: outline) { outline.numberOfRows == 6 }
+            XCTAssertTrue(outline.isItemExpanded(restoredFamily))
+            let version = try XCTUnwrap(outline.item(atRow: 1))
+            XCTAssertTrue(outline.isItemExpanded(version))
+            XCTAssertEqual(outline.numberOfChildren(ofItem: version), 4)
             XCTAssertNil(catalog.selection)
             XCTAssertEqual(outline.selectedRow, -1)
         }

@@ -58,3 +58,7 @@ The screenshot shows a reopened detail row clipped to one line under the install
 ## Delegated checks for the imported model label fix
 
 > Monitor the imported model label fix on gabriel/swift-component-catalog PR #9 again through all checks, including all Mac tests. Coordinate before edits, fix any change-related failures, commit and push and recheck any new head. Do not merge or launch apps or tests locally. Report the final SHA, run link and results. This prompt is logged.
+
+## Delegated checks for restoring family disclosure
+
+> Monitor the family disclosure restoration fix on gabriel/swift-component-catalog PR #9 again through all checks, including all Mac tests. Coordinate before edits, fix any change-related failures, commit and push and recheck any new head. Do not merge or launch apps or tests locally. Report the final SHA, run link and results. This prompt is logged.
