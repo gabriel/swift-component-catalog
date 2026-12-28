@@ -231,6 +231,26 @@ final class LocalModelResultsTests: XCTestCase {
         XCTAssertLessThan(wide, height(at: 400))
     }
 
+    @MainActor func testInlineDownloadReservesBothProgressLinesWhilePreparing() throws {
+        let model = try XCTUnwrap(row("Sample").descriptor)
+        func height(_ state: LocalModelInstallState) -> CGFloat {
+            let details = LocalModelSetupDialog(
+                model: model, guidance: .init(description: nil),
+                state: state, installedDirectory: nil, inline: true,
+                primaryActionTitle: "Download", canSubmit: false, isDownloading: state.isBusy,
+                close: {}, stopDownload: {}, submit: {}
+            ) { EmptyView() }
+            return NSHostingView(rootView: details.frame(width: 800)).fittingSize.height
+        }
+
+        let preparing = height(.checking)
+        XCTAssertGreaterThan(preparing, height(.available))
+        XCTAssertEqual(height(.downloading(downloaded: 0, total: 0)), preparing)
+        XCTAssertEqual(height(.downloading(downloaded: 100, total: model.size)), preparing)
+        XCTAssertEqual(height(.downloading(downloaded: 100, total: model.size, bytesPerSecond: 32_000_000)), preparing)
+        XCTAssertEqual(height(.downloading(downloaded: model.size, total: model.size, bytesPerSecond: 0)), preparing)
+    }
+
     func testCompatiblePinsWithChatEvidenceRankAheadOfRecency() throws {
         let rows = try [
             row("Too large", memory: 48, released: "2026-12-25", passed: 3),

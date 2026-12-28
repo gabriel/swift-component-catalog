@@ -248,10 +248,13 @@ public struct LocalModelSetupDialog<Destination: View, StorageAction: View, Stat
     @ViewBuilder private var installationFeedback: some View {
         switch state {
         case .available, .installed: EmptyView()
+        case .checking where inline && isDownloading:
+            DownloadProgressBar(fraction: nil, status: Text("Preparing download…"), inline: true)
         case .checking:
             ProgressView(isDownloading ? "Preparing download…" : "Checking model…").progressViewStyle(.linear)
         case let .downloading(downloaded, total, bytesPerSecond):
-            ModelDownloadProgress(downloaded: downloaded, total: total, bytesPerSecond: bytesPerSecond, showsTitle: !inline)
+            ModelDownloadProgress(downloaded: downloaded, total: total, bytesPerSecond: bytesPerSecond,
+                                  showsTitle: !inline, inline: inline)
         case .failed(let message):
             Text(message).foregroundStyle(FritzStatusColor.failure)
                 .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
