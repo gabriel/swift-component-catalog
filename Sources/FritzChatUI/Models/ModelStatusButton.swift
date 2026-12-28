@@ -215,13 +215,13 @@ public struct ModelStatusButton: View {
 
 private extension LocalModelHardware.MemoryStatus {
     var toolbarLabel: String {
-        let percent = availableFraction.formatted(.percent.precision(.fractionLength(0)))
-        return "\(percent) available"
+        let percent = freeAndCachedFraction.formatted(.percent.precision(.fractionLength(0)))
+        return "\(percent) free + cached"
     }
 
     var summary: String {
-        "\(toolbarLabel) (\(memorySize(availableBytes)) of \(memorySize(totalBytes)))"
-            + "\n\(memorySize(freeAndCachedBytes)) free or cached, \(memorySize(pageableAppBytes)) in pageable app memory"
+        "\(toolbarLabel) (\(memorySize(freeAndCachedBytes)) of \(memorySize(totalBytes)))"
+            + "\n\(memorySize(availableBytes)) available including \(memorySize(pageableAppBytes)) of pageable app memory"
     }
 }
 
