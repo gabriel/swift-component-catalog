@@ -28,7 +28,6 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
         outline.setAccessibilityLabel("Local Models")
         outline.style = .inset
         outline.indentationMarkerFollowsCell = true
-        outline.indentationPerLevel = 16
         outline.headerView = nil
         outline.floatsGroupRows = true
         outline.autoresizingMask = [.width]
@@ -83,7 +82,9 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
                 models.removeAll(keepingCapacity: true)
                 roots = parent.groups.flatMap { items(for: $0) }
                 expanded = nil
-                outline.usesAlternatingRowBackgroundColors = !roots.isEmpty
+                let showsTree = roots.first?.branchID != nil
+                outline.indentationPerLevel = showsTree ? 18 : 16
+                outline.usesAlternatingRowBackgroundColors = !roots.isEmpty && !showsTree
                 outline.reloadData()
             } else {
                 for group in parent.groups {
@@ -166,8 +167,7 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
                 outline.layoutSubtreeIfNeeded()
                 let row = outline.selectedRow
                 var rect = outline.rect(ofRow: row).union(outline.rect(ofRow: row + 1))
-                if let parent = outline.parent(forItem: selected) {
-                    let heading = outline.parent(forItem: parent) ?? parent
+                if let heading = outline.parent(forItem: selected) as? Item, heading.branchID == nil {
                     let height = outline.rect(ofRow: outline.row(forItem: heading)).height
                     rect.origin.y -= height
                     rect.size.height += height
@@ -205,6 +205,7 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
         }
 
         func outlineView(_ outlineView: NSOutlineView, heightOfRowByItem item: Any) -> CGFloat {
+            if case .family = (item as? Item)?.branchID { return 30 }
             guard let item = item as? Item, case .details(let id) = item.row,
                   id == parent.selection, let height = parent.detailHeight else { return outlineView.rowHeight }
             return height
@@ -215,10 +216,10 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
         }
 
         func outlineView(_ outlineView: NSOutlineView, isGroupItem item: Any) -> Bool {
-            // Only top-level headings float. Versions use normal indented outline cells.
-            guard let item = item as? Item, case .heading(let id, _, _) = item.row else { return false }
-            if case .version = id { return false }
-            return true
+            // AppKit adds section gaps and a floating separator to group rows.
+            // Reserve those for Picks and More Models in the flat list.
+            guard let item = item as? Item else { return false }
+            return item.isHeading && item.branchID == nil
         }
 
         func outlineView(_ outlineView: NSOutlineView, shouldShowOutlineCellForItem item: Any) -> Bool {

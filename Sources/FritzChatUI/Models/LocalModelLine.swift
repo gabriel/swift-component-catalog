@@ -15,12 +15,20 @@ struct LocalModelLine: View {
     let hardware: LocalModelHardware
     let sortedBy: LocalModelSort?
     let width: CGFloat
+    let showsTree: Bool
     var sort: ((LocalModelSort.Column) -> Void)?
     var expanded = false
 
     // Summary and header always use the same width. Keep the selected
     // secondary column visible when space is tight. Version is menu-only.
-    private var secondaryColumns: Set<LocalModelSort.Column> {
+    var secondaryColumns: Set<LocalModelSort.Column> {
+        if showsTree {
+            // Build names already contain the family and specs. Use that space
+            // for the memory estimate, or the field the user chose to compare.
+            let comparisons: [LocalModelSort.Column] = [.size, .active, .quantization, .variant, .context, .released]
+            if let column = sortedBy?.column, comparisons.contains(column) { return [column] }
+            return [.memory]
+        }
         let columns: [LocalModelSort.Column] = [.family, .memory, .context, .released]
         let count = [980, 1060, 1190, 1280].prefix { width >= $0 }.count
         if let column = sortedBy?.column, columns.contains(column) {
@@ -31,7 +39,7 @@ struct LocalModelLine: View {
 
     var body: some View {
         let secondary = secondaryColumns
-        HStack(spacing: 6) {
+        HStack(spacing: showsTree ? 16 : 6) {
             column(.name) { row in
                 HStack(spacing: 6) {
                     Text(row.name).truncationMode(.middle).help([row.name, row.help].joined(separator: "\n"))
@@ -48,6 +56,7 @@ struct LocalModelLine: View {
                     }
                 }
             }
+            .padding(.leading, showsTree ? 4 : 0)
             .frame(maxWidth: .infinity, alignment: .leading)
             column(.score) { row in
                 if let score = row.score {
@@ -68,23 +77,31 @@ struct LocalModelLine: View {
                     Text(row.family).help(row.family)
                 }.frame(width: 88, alignment: .leading)
             }
-            column(.size) { row in
-                Text(parameterCount(row.comparison.parametersB)).monospacedDigit()
-            }.frame(width: 45, alignment: .leading)
-            column(.active) { row in
-                Text(parameterCount(row.comparison.activeParametersB)).monospacedDigit()
-            }.frame(width: 51, alignment: .leading)
-            column(.quantization) { row in
-                Text(row.comparison.quantization?.format ?? "—")
-                    .help(row.comparison.quantization?.name ?? "Unknown quantization")
-            }.frame(width: 66, alignment: .leading)
-            column(.variant) { row in
-                Text(row.comparison.quantization?.variant ?? "—")
-                    .help(row.comparison.quantization?.name ?? "Unknown quantization")
-            }.frame(width: 55, alignment: .leading)
+            if !showsTree || secondary.contains(.size) {
+                column(.size) { row in
+                    Text(parameterCount(row.comparison.parametersB)).monospacedDigit()
+                }.frame(width: 45, alignment: .leading)
+            }
+            if !showsTree || secondary.contains(.active) {
+                column(.active) { row in
+                    Text(parameterCount(row.comparison.activeParametersB)).monospacedDigit()
+                }.frame(width: 51, alignment: .leading)
+            }
+            if !showsTree || secondary.contains(.quantization) {
+                column(.quantization) { row in
+                    Text(row.comparison.quantization?.format ?? "—")
+                        .help(row.comparison.quantization?.name ?? "Unknown quantization")
+                }.frame(width: 66, alignment: .leading)
+            }
+            if !showsTree || secondary.contains(.variant) {
+                column(.variant) { row in
+                    Text(row.comparison.quantization?.variant ?? "—")
+                        .help(row.comparison.quantization?.name ?? "Unknown quantization")
+                }.frame(width: 55, alignment: .leading)
+            }
             // At minimum width a manually selected secondary metric takes
             // the hardware column's place. Keep both rankings visible.
-            if width >= 890 || secondary.isEmpty {
+            if showsTree || width >= 890 || secondary.isEmpty {
                 Group {
                     if let row { fit(row) }
                     else { Text("This Mac").font(.caption.weight(.medium)).foregroundStyle(.secondary) }

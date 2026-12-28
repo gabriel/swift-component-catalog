@@ -45,6 +45,19 @@ final class LocalModelResultsTests: XCTestCase {
                              isRunning: running, installed: installed, isChat: category == .llm, download: state)
     }
 
+    @MainActor func testFamilyColumnsShowOneComparisonAlongsideRankings() {
+        func columns(_ sort: LocalModelSort.Column, width: CGFloat = 1100, tree: Bool = true) -> Set<LocalModelSort.Column> {
+            LocalModelLine(hardware: mac, sortedBy: LocalModelSort(column: sort),
+                           width: width, showsTree: tree).secondaryColumns
+        }
+        XCTAssertEqual(columns(.score), [.memory])
+        XCTAssertEqual(columns(.family), [.memory])
+        for field in [LocalModelSort.Column.size, .active, .quantization, .variant, .context, .released] {
+            XCTAssertEqual(columns(field, width: 760), [field])
+        }
+        XCTAssertEqual(columns(.score, tree: false), [.family, .memory])
+    }
+
     func testDefaultScoreUsesTheBaseReferenceAndOnlyThisFilesChatChecks() throws {
         let specs: [String: Any] = [
             "version": "4", "parameters_b": 35, "active_parameters_b": 3,
