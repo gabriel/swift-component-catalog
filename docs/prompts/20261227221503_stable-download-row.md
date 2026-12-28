@@ -62,3 +62,12 @@ The screenshot shows a reopened detail row clipped to one line under the install
 ## Delegated checks for restoring family disclosure
 
 > Monitor the family disclosure restoration fix on gabriel/swift-component-catalog PR #9 again through all checks, including all Mac tests. Coordinate before edits, fix any change-related failures, commit and push and recheck any new head. Do not merge or launch apps or tests locally. Report the final SHA, run link and results. This prompt is logged.
+
+
+## User follow-up
+
+> Merge all four PRs in dependency order and make sure the pins are updated.
+
+## Delegated PR monitoring
+
+> Monitor the updated merged dependency pins on gabriel/swift-component-catalog PR #9 through all PR checks. Report success promptly so I can merge. If checks fail, coordinate fixes with me before editing, commit and push any needed fixes and recheck. Do not merge, run local app tests or launch apps. This prompt is logged.
