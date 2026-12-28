@@ -152,15 +152,17 @@ func cacheName(_ quantized: Bool) -> String {
 
 private struct FitDetails: View {
     let fit: LocalModelFit
+    var idleGrowth = false
 
     private var method: String {
+        if idleGrowth { return "Idle growth" }
         if fit.transferBytes > 0 { return "State transfer" }
         if fit.expandedAfterLoad { return "Expanded after load" }
         return fit.pageable ? "Minimum window" : "Automatic"
     }
 
     var body: some View {
-        let resizing = fit.transferBytes > 0
+        let resizing = idleGrowth || fit.transferBytes > 0
         VStack(spacing: 6) {
             MemoryRow(resizing ? "Resize estimates" : "Load estimates", method).fontWeight(.medium)
             Group {
@@ -177,7 +179,7 @@ private struct FitDetails: View {
                     MemoryRow("RAM / Metal for context", "\(memorySize(system)) / \(memorySize(metal))")
                         .help("Unified memory / Metal for a larger cache, state and compute buffers after loading weights. Excludes pageable app memory and the host reserve. Metal overlaps RAM.")
                 }
-                if resizing {
+                if fit.transferBytes > 0 {
                     MemoryRow("State copied", memorySize(fit.transferBytes))
                         .help("Resize estimates exclude weights that stayed loaded.")
                 }
@@ -240,9 +242,27 @@ struct ModelMemoryDetails: View {
                     .help("Logical batch and physical batch reported by the loaded context.")
             }
             MemoryRow("KV cache precision", cacheName(memory.quantized))
+            if let previous = memory.previousContextTokens, previous > 0,
+               let before = memory.previousBufferBytes {
+                Divider()
+                MemoryRow("Idle resize", "\(previous.formatted()) → \(memory.contextTokens.formatted()) tokens")
+                    .fontWeight(.medium)
+                Group {
+                    if before > memory.bufferBytes {
+                        MemoryRow("Buffers released", memorySize(before - memory.bufferBytes))
+                    } else {
+                        MemoryRow("Buffers added", memorySize(memory.bufferBytes - before))
+                    }
+                    if previous > memory.contextTokens {
+                        MemoryRow("Cache at resize", "Cleared")
+                            .help("The conversation is saved. The next send processes its messages again.")
+                    }
+                }
+                .foregroundStyle(.secondary)
+            }
             if let fit = memory.fit {
                 Divider()
-                FitDetails(fit: fit)
+                FitDetails(fit: fit, idleGrowth: (memory.previousContextTokens ?? 0) > 0)
             }
         }
     }

@@ -62,8 +62,21 @@ final class ModelStatusMemoryTests: XCTestCase {
         XCTAssertTrue(fit.expandedAfterLoad)
         XCTAssertEqual(fit.targetContextTokens, memory.contextTokens)
         XCTAssertEqual(memory.extraContextTokens, 0)
+        XCTAssertNil(memory.previousContextTokens)
         XCTAssertEqual(fit.contextSystemLimitBytes, 2_319_282_339)
         XCTAssertEqual(fit.contextMetalLimitBytes, 6_972_538_880)
+    }
+
+    func testIdleShrinkReportsTheActualChangeWithoutCountingMappedWeightsOrRequiringAFit() throws {
+        let data = Data("""
+        {"weightBytes":1200000000,"mappedBytes":400000000,"contextBytes":120000000,
+         "computeBytes":100000000,"contextTokens":4096,"quantized":true,
+         "previousContextTokens":32768,"previousBufferBytes":2240000000}
+        """.utf8)
+        let memory = try JSONDecoder().decode(LocalModelMemory.self, from: data)
+        XCTAssertEqual(memory.previousContextTokens, 32_768)
+        XCTAssertEqual(try XCTUnwrap(memory.previousBufferBytes) - memory.bufferBytes, 820_000_000)
+        XCTAssertNil(memory.fit)
     }
 
     func testShortfallUsesTheRejectedBudgetAndNeverInventsAPressureDeficit() throws {

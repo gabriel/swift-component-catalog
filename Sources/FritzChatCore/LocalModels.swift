@@ -122,6 +122,9 @@ public struct LocalModelHardware: Sendable {
         return DispatchSource.MemoryPressureEvent(rawValue: UInt(level))
     }
 
+    /// The same system-wide count shown in Model Status. Excludes pageable app data.
+    public static var freeAndCachedBytes: UInt64? { memoryStatus?.freeAndCachedBytes }
+
     package static var swapUsedBytes: UInt64? { kernelValue("vm.swapusage", xsw_usage())?.xsu_used }
     package static var usableBytes: UInt64? { kernelValue("hw.memsize_usable", UInt64(0)) }
 
@@ -175,6 +178,9 @@ public struct LocalModelMemory: Decodable, Equatable, Sendable {
     public let microbatchTokens: UInt32?
     public let allocatedTokens: UInt32?
     public let fit: LocalModelFit?
+    /// The measured allocation just before an idle resize of these same weights.
+    public let previousContextTokens: UInt32?
+    public let previousBufferBytes: UInt64?
 
     /// Usable tokens from rounding up the selected window, after applying the model limit.
     public var extraContextTokens: UInt32 {
