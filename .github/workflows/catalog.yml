@@ -47,7 +47,7 @@ jobs:
           app=dist/ComponentCatalog.app
           codesign --verify --strict --deep "$app"
           test -x "$app/Contents/MacOS/ComponentCatalog"
-          test -f "$app/Contents/Resources/ModelCatalog_ModelCatalog.bundle/Contents/Resources/ModelCatalog.json"
+          test -f "$app/Contents/Resources/ModelCatalog_ModelCatalog.bundle/Contents/Resources/catalog-v2.sqlite"
           test -f "$app/Contents/Resources/textual_Textual.bundle/Contents/Resources/prism-bundle.js"
           test -f "$app/Contents/Resources/Licenses/Bonsplit.txt"
           test -f "$app/Contents/Resources/Licenses/Epoch-AI.txt"
