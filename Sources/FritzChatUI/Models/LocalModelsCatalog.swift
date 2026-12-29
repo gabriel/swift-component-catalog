@@ -24,6 +24,7 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
     private let rows: [LocalModelRow]
     private let capabilities: Set<String>
     private let showsEstimatedSpeed: Bool
+    private let groupsVariants: Bool
     private let allowsDownloadFilters: Bool
     private let clearHostFilters: (() -> Void)?
     private let resetID: UUID?
@@ -70,6 +71,7 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
                 @ViewBuilder actions: @escaping (String) -> Actions = { _ in EmptyView() },
                 @ViewBuilder details: @escaping (String) -> Details) {
         self.rows = rows
+        self.groupsVariants = rows.contains { $0.variantKey != nil }
         self.showsEstimatedSpeed = showsEstimatedSpeed
         self._selection = selection
         self.capabilities = capabilities ?? Set(rows.flatMap(\.capabilities))
@@ -126,7 +128,7 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
         VStack(spacing: 0) {
             modelFilters
             LocalModelLine(hardware: hardware, sortedBy: sort.first, width: lineWidth,
-                           showsTree: showsTree, showsEstimatedSpeed: showsEstimatedSpeed, sort: self.sort)
+                           showsTree: showsTree, showsEstimatedSpeed: showsEstimatedSpeed, sort: self.sort, groupsVariants: groupsVariants)
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { lineWidth = $0 }
                 .padding(lineInsets).padding(.vertical, 6)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -240,8 +242,13 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
             switch item {
             case let .heading(id, title, count):
                 heading(id, title: title, count: count)
-            case .model(let row):
-                modelRow(row, sort: sort).id(row.id)
+            case let .variants(group, expanded):
+                LocalModelLine(row: group.rows[0], hardware: hardware, sortedBy: sort, width: lineWidth,
+                               showsTree: showsTree, showsEstimatedSpeed: showsEstimatedSpeed, expanded: expanded,
+                               groupsVariants: true, variants: group, shared: group.sharedColumns)
+                    .frame(minHeight: 26)
+            case let .model(row, shared, pick):
+                modelRow(row, sort: sort, shared: shared, pick: pick).id(row.id)
             case .details(let id):
                 VStack(alignment: .leading, spacing: 6) {
                     if let row = rows.first(where: { $0.id == id }), row.descriptor != nil {
@@ -307,10 +314,12 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
         .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
     }
 
-    private func modelRow(_ row: LocalModelRow, sort: LocalModelSort?) -> some View {
+    private func modelRow(_ row: LocalModelRow, sort: LocalModelSort?,
+                          shared: Set<LocalModelSort.Column>, pick: Bool) -> some View {
         let expanded = selection == row.id
         return LocalModelLine(row: row, hardware: hardware, sortedBy: sort, width: lineWidth,
-                              showsTree: showsTree, showsEstimatedSpeed: showsEstimatedSpeed, expanded: expanded)
+                              showsTree: showsTree, showsEstimatedSpeed: showsEstimatedSpeed, expanded: expanded,
+                              groupsVariants: groupsVariants, shared: shared, pick: pick)
             .frame(minHeight: 26)
             .contextMenu {
                 Button(expanded ? "Collapse Details" : "Show Details") {
