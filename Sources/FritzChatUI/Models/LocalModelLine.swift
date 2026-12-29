@@ -27,7 +27,7 @@ struct LocalModelLine: View {
     private var isVariant: Bool { variants == nil && !shared.isEmpty }
 
     // Summary and header always use the same width. Keep the selected
-    // secondary column visible when space is tight. Version is menu-only.
+    // secondary column visible when space is tight. Family and Version are menu-only.
     var secondaryColumns: Set<LocalModelSort.Column> {
         if showsTree {
             if groupsVariants, sortedBy?.column == .quantization || sortedBy?.column == .variant { return [.memory] }
@@ -37,21 +37,25 @@ struct LocalModelLine: View {
             if let column = sortedBy?.column, comparisons.contains(column) { return [column] }
             return [.memory]
         }
-        let columns: [LocalModelSort.Column] = groupsVariants
-            ? [.memory, .family, .context, .released] : [.family, .memory, .context, .released]
-        let available = width - (showsEstimatedSpeed ? 96 : 0) + (groupsVariants ? 133 : 0)
-        let count = max(groupsVariants ? 1 : 0, [980, 1060, 1190, 1280].prefix { available >= $0 }.count)
-        if let column = sortedBy?.column, columns.contains(column) {
-            return Set([column] + columns.filter { $0 != column }.prefix(max(0, count - 1)))
+        // Keep RAM beside the fit and download information even in a narrow list.
+        var columns: Set<LocalModelSort.Column> = [.memory]
+        let available = width - (showsEstimatedSpeed ? 64 : 0) + (groupsVariants ? 133 : 0)
+        if available >= 1190 {
+            columns.formUnion([.context, .released])
+        } else if sortedBy?.column == .released {
+            columns.insert(.released)
+        } else if available >= 1100 || sortedBy?.column == .context {
+            columns.insert(.context)
         }
-        return Set(columns.prefix(count))
+        return columns
     }
 
     var body: some View {
         let secondary = secondaryColumns
         // Preserve the model name and quantization at compact widths.
         // Parameter counts are also in the name and remain sortable via the menu.
-        let showCounts = !showsTree && (!showsEstimatedSpeed || width >= 920)
+        let hasExtraColumn = secondary.count > 1
+        let showCounts = !showsTree && (!showsEstimatedSpeed || width >= (hasExtraColumn ? 1010 : 910))
         HStack(spacing: showsTree ? 16 : 6) {
             column(.name) { row in
                 HStack(spacing: 6) {
@@ -91,9 +95,9 @@ struct LocalModelLine: View {
             }.frame(width: 54, alignment: .leading)
             if showsEstimatedSpeed {
                 column(.speed) { row in
-                    if let range = row.estimatedTokensPerSecond {
-                        let label = "\(range.lowerBound)–\(range.upperBound)"
-                        let details = "Estimated output on this Mac after loading, \(label) tokens per second."
+                    if let midpoint = row.speedMidpoint, let range = row.estimatedTokensPerSecond {
+                        let label = midpoint.formatted()
+                        let details = "Estimated output on this Mac after loading, \(range.lowerBound)–\(range.upperBound) tokens per second."
                         Text(label).monospacedDigit().help(details)
                             .accessibilityLabel("Estimated tokens per second").accessibilityValue(label)
                     } else {
@@ -101,19 +105,14 @@ struct LocalModelLine: View {
                             .accessibilityLabel("Speed estimate unavailable")
                             .help("No speed estimate for this model on this Mac.")
                     }
-                }.frame(width: 90, alignment: .leading)
+                }.frame(width: 58, alignment: .leading)
             }
             column(.popularity) { row in
-                Text(row.popularity?.formatted() ?? "—")
+                Text(row.popularityLabel())
                     .monospacedDigit().minimumScaleFactor(0.8)
                     .accessibilityLabel("Popularity").accessibilityValue(row.popularityDetails)
                     .help(row.popularityDetails)
-            }.frame(width: 88, alignment: .leading)
-            if secondary.contains(.family) {
-                column(.family) { row in
-                    Text(row.family).help(row.family)
-                }.frame(width: 88, alignment: .leading)
-            }
+            }.frame(width: 70, alignment: .leading)
             if showCounts || sortedBy?.column == .size {
                 column(.size) { row in
                     Text(parameterCount(row.comparison.parametersB)).monospacedDigit()
@@ -138,7 +137,7 @@ struct LocalModelLine: View {
             }
             // At minimum width a manually selected secondary metric takes
             // the hardware column's place. Keep the rankings visible.
-            if groupsVariants || showsTree || width >= 890 || secondary.isEmpty {
+            if groupsVariants || !hasExtraColumn || width >= 890 {
                 Group {
                     if variants != nil { Color.clear }
                     else if let row { fit(row) }
@@ -237,7 +236,7 @@ struct LocalModelLine: View {
                 sort?(column)
             } label: {
                 HStack(spacing: 3) {
-                    Text(column.title)
+                    Text(column == .speed ? "Est. t/s" : column.title)
                     if let sortedBy, sortedBy.column == column {
                         Image(systemName: sortedBy.order == .reverse ? "chevron.down" : "chevron.up")
                             .imageScale(.small)
@@ -308,7 +307,7 @@ struct LocalModelLine: View {
                     .help("The weights alone could use the entire memory budget. \(budget)")
             case .reducedContext:
                 Text("Less context").foregroundStyle(FritzStatusColor.warning)
-                    .help("The reference window would use up the memory budget. Chat can try a shorter window. \(budget)")
+                    .help("The reference window would use up the memory budget. Chat can try a shorter window or 8-bit cache. \(budget)")
             case .likely:
                 if let run = hardware.matchingRun(for: model),
                    let low = run.minimumAvailableGiB, let summary = run.summary {

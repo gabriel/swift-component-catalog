@@ -12,7 +12,8 @@ final class LocalModelResultsTests: XCTestCase {
                      passed: Int? = nil, archived: Bool = false, verified: Bool? = nil, tested: Bool = false,
                      installed: Bool = false, running: Bool = false, capabilities: [String] = [],
                      category: AIModelCategory = .llm, state: LocalModelInstallState? = nil,
-                     weights: UInt64? = nil, cache: UInt64? = nil, specs: [String: Any]? = nil,
+                     weights: UInt64? = nil, cache: UInt64? = nil, cacheTokens: UInt32 = 262_144,
+                     quantizedCache: UInt64? = nil, context: UInt32? = nil, specs: [String: Any]? = nil,
                      variantGroup: String? = nil, repository: String? = nil,
                      quantization: String? = nil, sha256: String? = nil, speed: ClosedRange<Int>? = nil) throws -> LocalModelRow {
         var properties: [String: Any] = [
@@ -26,8 +27,11 @@ final class LocalModelResultsTests: XCTestCase {
         if let quantization { properties["quantization"] = quantization }
         if let weights { properties["size"] = weights }
         if let cache {
-            properties["kv_cache_estimate"] = ["tokens": 262_144, "standard_bytes": cache] as [String: Any]
+            var estimate: [String: Any] = ["tokens": cacheTokens, "standard_bytes": cache]
+            if let quantizedCache { estimate["quantized_bytes"] = quantizedCache }
+            properties["kv_cache_estimate"] = estimate
         }
+        if let context { properties["limit"] = ["context": context] }
         if let verified { properties["runtime_verified"] = verified }
         if let released { properties["release_date"] = released }
         if let passed {
@@ -96,7 +100,27 @@ final class LocalModelResultsTests: XCTestCase {
         for field in [LocalModelSort.Column.size, .active, .quantization, .variant, .context, .released] {
             XCTAssertEqual(columns(field, width: 760), [field])
         }
-        XCTAssertEqual(columns(.score, tree: false), [.family, .memory])
+        XCTAssertEqual(columns(.score, tree: false), [.context, .memory])
+    }
+
+    @MainActor func testListKeepsEstimatedRAMAlongsideSpeedAndSelectedColumns() {
+        func columns(_ width: CGFloat, sort: LocalModelSort.Column = .score,
+                     grouped: Bool = false) -> Set<LocalModelSort.Column> {
+            LocalModelLine(hardware: mac, sortedBy: LocalModelSort(column: sort),
+                           width: width, showsTree: false, showsEstimatedSpeed: true,
+                           groupsVariants: grouped).secondaryColumns
+        }
+        for width: CGFloat in [800, 960, 1120] {
+            XCTAssertEqual(columns(width), [.memory])
+            XCTAssertEqual(columns(width, sort: .memory), [.memory])
+            XCTAssertEqual(columns(width, sort: .context), [.memory, .context])
+        }
+        XCTAssertEqual(columns(1200), [.memory, .context])
+        XCTAssertEqual(columns(1200, sort: .released), [.memory, .released])
+        XCTAssertEqual(columns(1400, sort: .family), [.memory, .context, .released])
+        XCTAssertEqual(columns(800, grouped: true), [.memory])
+        XCTAssertEqual(columns(1100, sort: .family, grouped: true), [.memory, .context])
+        XCTAssertEqual(columns(1400, grouped: true), [.memory, .context, .released])
     }
 
     func testOnlyPublishedScoresRankModelsAndMissingScoresStayLast() throws {
@@ -195,6 +219,14 @@ final class LocalModelResultsTests: XCTestCase {
         let zero = try listing("Zero", 0, bytes: 40)
         let unknown = try row("Unknown", weights: 50)
         let models = [unknown, popular, zero, second, fewer]
+        let locale = Locale(identifier: "en_US")
+        XCTAssertEqual(unknown.popularityLabel(locale: locale), "—")
+        XCTAssertEqual(zero.popularityLabel(locale: locale), "0")
+        XCTAssertEqual(fewer.popularityLabel(locale: locale), "92")
+        XCTAssertEqual(try listing("Thousands", 10_275, bytes: 10).popularityLabel(locale: locale), "10.3K")
+        XCTAssertEqual(try listing("Millions", 3_699_999, bytes: 10).popularityLabel(locale: locale), "3.7M")
+        XCTAssertEqual(popular.popularityLabel(locale: locale), "5.0B")
+        XCTAssertTrue(popular.popularityDetails.contains(5_000_000_000.formatted()))
         XCTAssertNil(unknown.popularity)
         XCTAssertEqual(zero.popularity, 0)
         XCTAssertTrue(popular.popularityDetails.contains("2026-12-27"))
@@ -368,20 +400,44 @@ final class LocalModelResultsTests: XCTestCase {
         }
     }
 
-    func testReferenceWindowMustFitTheBudgetForPicksAndRunnable() throws {
+    func testRunnableAllowsShorterChatsWhilePicksRequireTheReferenceWindow() throws {
         // This 31.8 GiB estimate rounds to 32G. The recommended Mac size is
         // the same as the smaller model's, but its cache is much larger.
         let rows = try [
             row("Large cache", memory: 32, passed: 3, weights: 16_810_000_000, cache: 17_336_762_368),
             row("Small cache", memory: 32, passed: 3, weights: 16_810_000_000, cache: 275_873_792),
         ]
+        let mac = LocalModelHardware(memoryGB: 32, appleSilicon: true, recommendedWorkingSetBytes: 25 << 30)
         let list = LocalModelResults(rows, hardware: mac, sort: [])
         XCTAssertEqual(list.groups.map(\.id), [.picks, .models])
         XCTAssertEqual(list.groups.first?.rows.map(\.id), ["Small cache"])
         XCTAssertEqual(list.groups.last?.rows.map(\.id), ["Large cache"])
         for layout in LocalModelLayout.allCases {
             let filtered = LocalModelResults(rows, hardware: mac, layout: layout, runnable: true)
-            XCTAssertEqual(filtered.rows.map(\.id), ["Small cache"])
+            XCTAssertEqual(filtered.rows.map(\.id), ["Large cache", "Small cache"])
+        }
+    }
+
+    func testRunnableRequiresRoomForWeightsAndTheSmallestChatCache() throws {
+        let gib: UInt64 = 1 << 30
+        // Both configurations leave 18 GiB for the model, including 1 GiB for cache.
+        let system = LocalModelHardware(memoryGB: 32, appleSilicon: true, availableMemoryBytes: 20 * gib)
+        let metal = LocalModelHardware(memoryGB: 32, appleSilicon: true, recommendedWorkingSetBytes: 24 * gib)
+        let rows = try [
+            row("8-bit", weights: 17 * gib, cache: 2 * gib, cacheTokens: 4_096, quantizedCache: gib / 2),
+            row("Both", weights: 17 * gib, cache: 3 * gib, cacheTokens: 8_192, quantizedCache: gib),
+            row("Model limit", weights: 17 * gib, cache: gib, cacheTokens: 4_096, context: 2_048),
+            row("Exact budget", weights: 17 * gib, cache: 2 * gib, cacheTokens: 8_192),
+            row("Too large", weights: 17 * gib, cache: 4 * gib, cacheTokens: 8_192, quantizedCache: 3 * gib),
+            row("Too little RAM", memory: 48, weights: 17 * gib, cache: 2 * gib),
+            // CPU-only decisions have up to 24 GiB even when Metal limits chat to 18 GiB.
+            row("Decision", category: .decision, weights: 17 * gib, cache: 8 * gib),
+        ]
+        for hardware in [system, metal] {
+            for layout in LocalModelLayout.allCases {
+                let filtered = LocalModelResults(rows, hardware: hardware, layout: layout, runnable: true)
+                XCTAssertEqual(filtered.rows.map(\.id), ["8-bit", "Both", "Model limit"])
+            }
         }
     }
 
