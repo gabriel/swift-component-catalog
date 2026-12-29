@@ -13,12 +13,14 @@ final class LocalModelResultsTests: XCTestCase {
                      installed: Bool = false, running: Bool = false, capabilities: [String] = [],
                      category: AIModelCategory = .llm, state: LocalModelInstallState? = nil,
                      weights: UInt64? = nil, cache: UInt64? = nil, specs: [String: Any]? = nil,
+                     variantGroup: String? = nil, repository: String? = nil,
                      quantization: String? = nil, sha256: String? = nil, speed: ClosedRange<Int>? = nil) throws -> LocalModelRow {
         var properties: [String: Any] = [
             "id": id, "name": id, "family": family ?? id, "size": memory * 1_000_000_000,
             "memory_gb": memory, "category": category.rawValue, "archived": archived,
             "license_url": "https://example.com/license", "capabilities": capabilities,
         ]
+        if let repository { properties["repository"] = repository }
         if let specs { properties["model_specs"] = specs }
         if let sha256 { properties["sha256"] = sha256 }
         if let quantization { properties["quantization"] = quantization }
@@ -41,9 +43,47 @@ final class LocalModelResultsTests: XCTestCase {
         }
         let data = try JSONSerialization.data(withJSONObject: properties)
         let pin = try JSONDecoder().decode(NativeModelDescriptor.self, from: data)
-        return LocalModelRow(id: id, name: id, help: "", descriptor: pin, status: nil,
+        return LocalModelRow(id: id, name: id, variantGroup: variantGroup, help: "", descriptor: pin, status: nil,
                              isRunning: running, installed: installed, isChat: category == .llm, download: state,
                              estimatedTokensPerSecond: speed)
+    }
+
+    func testVariantsGroupOnlyMatchingFilesFromTheSamePublisher() throws {
+        let light = try row("Mini Q4", family: "Mini", memory: 4, released: "2026-01-01", installed: true,
+                            variantGroup: "Mini", repository: "a/mini", quantization: "Q4_K_M")
+        let heavy = try row("Mini Q8", family: "Mini", memory: 8, released: "2026-01-03",
+                            variantGroup: "Mini", repository: "a/mini", quantization: "Q8_0")
+        let other = try row("Second Q6", family: "Mini", memory: 6, variantGroup: "Mini",
+                            repository: "b/mini", quantization: "Q6_K")
+        let input = [heavy, other, light]
+        for layout in LocalModelLayout.allCases {
+            let result = LocalModelResults(input, hardware: mac, layout: layout, sort: [.init(column: .download)])
+            let section = try XCTUnwrap(result.groups.first)
+            let listings = (section.versions.first ?? section).listings
+            XCTAssertEqual(listings.count, 2)
+            guard case .variants(let group) = listings[0], case .single(let single) = listings[1] else {
+                return XCTFail("Expected one grouped model and a separate publisher")
+            }
+            XCTAssertEqual(group.rows.map(\.id), [light.id, heavy.id])
+            XCTAssertEqual(single.id, other.id)
+            XCTAssertTrue(group.sharedColumns.isSuperset(of: [.score, .popularity, .family]))
+            XCTAssertTrue(group.sharedColumns.isDisjoint(with: [.speed, .download, .memory, .released]))
+        }
+        let installed = LocalModelResults(input, hardware: mac, download: .downloaded)
+        guard case .single(let match) = installed.groups.first?.listings.first else {
+            return XCTFail("One remaining match should be directly selectable")
+        }
+        XCTAssertEqual(match.id, light.id)
+    }
+
+    func testRecommendationsKeepSiblingsTogetherAndIdentifyTheExactPick() throws {
+        let pick = try row("A Q4", family: "A", passed: 3, variantGroup: "A", repository: "a/a", quantization: "Q4_K_M")
+        let sibling = try row("A Q8", family: "A", passed: 0, variantGroup: "A", repository: "a/a", quantization: "Q8_0")
+        let result = LocalModelResults([sibling, pick], hardware: mac, sort: [])
+        XCTAssertEqual(result.groups.map(\.id), [.picks])
+        guard case .variants(let group) = result.groups.first?.listings.first else { return XCTFail("Missing group") }
+        XCTAssertEqual(group.pickID, pick.id)
+        XCTAssertEqual(group.rows.map(\.id), [pick.id, sibling.id])
     }
 
     @MainActor func testFamilyColumnsShowOneComparisonAlongsideRankings() {

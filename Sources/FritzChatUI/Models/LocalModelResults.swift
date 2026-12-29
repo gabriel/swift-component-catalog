@@ -85,6 +85,31 @@ struct LocalModelResults {
         let title: String
     }
 
+    struct Variants {
+        let key: LocalModelRow.VariantKey
+        let rows: [LocalModelRow]
+        let pickID: String?
+
+        // Only values shared by every file belong on the parent.
+        var sharedColumns: Set<LocalModelSort.Column> {
+            let first = rows[0]
+            var columns: Set<LocalModelSort.Column> = [.family, .popularity]
+            if rows.allSatisfy({ $0.score == first.score }) { columns.insert(.score) }
+            if rows.allSatisfy({ $0.comparison.parametersB == first.comparison.parametersB }) { columns.insert(.size) }
+            if rows.allSatisfy({ $0.comparison.activeParametersB == first.comparison.activeParametersB }) { columns.insert(.active) }
+            if rows.allSatisfy({ $0.releaseDate == first.releaseDate }) { columns.insert(.released) }
+            if rows.allSatisfy({ $0.contextTokens == first.contextTokens && $0.cache?.title == first.cache?.title }) {
+                columns.insert(.context)
+            }
+            return columns
+        }
+    }
+
+    enum Listing {
+        case single(LocalModelRow)
+        case variants(Variants)
+    }
+
     struct Group: Identifiable {
         enum ID: Hashable { case picks, models, family(String), version(Version) }
         let id: ID
@@ -92,6 +117,18 @@ struct LocalModelResults {
         let rows: [LocalModelRow]
         var collapsed = false
         var versions: [Group] = []
+
+        // Group after filtering and sorting. The first matching file determines
+        // the group's position, and a lone match keeps its direct setup action.
+        var listings: [Listing] {
+            var siblings = Dictionary(grouping: rows.filter { $0.variantKey != nil }, by: \.variantKey)
+            return rows.compactMap { row in
+                guard let key = row.variantKey else { return .single(row) }
+                guard let files = siblings.removeValue(forKey: key) else { return nil }
+                guard files.count > 1 else { return .single(row) }
+                return .variants(Variants(key: key, rows: files, pickID: id == .picks ? row.id : nil))
+            }
+        }
 
         var visibleRows: [LocalModelRow] {
             if collapsed { return [] }
@@ -130,8 +167,11 @@ struct LocalModelResults {
         if sort.isEmpty {
             let (picks, rest) = hardware.recommendations(from: matches, quantized: \.quantized) { $0.descriptor }
             if layout == .list, family == nil, search.isEmpty, !archive, !picks.isEmpty {
-                var result = [Group(id: .picks, title: "Picks for this Mac", rows: picks)]
-                if !rest.isEmpty { result.append(Group(id: .models, title: "More models", rows: rest)) }
+                let picked = Set(picks.compactMap(\.variantKey))
+                let siblings = rest.filter { $0.variantKey.map(picked.contains) == true }
+                let others = rest.filter { $0.variantKey.map(picked.contains) != true }
+                var result = [Group(id: .picks, title: "Picks for this Mac", rows: picks + siblings)]
+                if !others.isEmpty { result.append(Group(id: .models, title: "More models", rows: others)) }
                 groups = result
                 return
             }
