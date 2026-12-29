@@ -57,6 +57,7 @@ public struct ModelStatusButton: View {
     let chatModel: LocalModelStatus?
     let modelWeights: UInt64?
     let attempt: ModelMemoryAttempt?
+    let inProcess: Bool
     private let statusName: (LocalModelStatus) -> String
     private let shortcuts: [Shortcut]
     private let selectModel: (LocalModelStatus) -> Void
@@ -75,9 +76,8 @@ public struct ModelStatusButton: View {
         }
     }
 
-    // Keep the inProcess argument for clients that previously requested Metal statistics.
     public init(models: [LocalModelStatus], chatModel: LocalModelStatus?, modelWeights: UInt64? = nil,
-                attempt: ModelMemoryAttempt? = nil, inProcess _: Bool = false,
+                attempt: ModelMemoryAttempt? = nil, inProcess: Bool = false,
                 statusName: @escaping (LocalModelStatus) -> String = { $0.name },
                 openLocalModels: (() -> Void)? = nil,
                 additionalActions: [Shortcut] = [], selectModel: @escaping (LocalModelStatus) -> Void) {
@@ -85,6 +85,7 @@ public struct ModelStatusButton: View {
         self.chatModel = chatModel
         self.modelWeights = modelWeights
         self.attempt = attempt
+        self.inProcess = inProcess
         self.statusName = statusName
         let local = openLocalModels.map { Shortcut("Local Models", systemImage: "cpu", action: $0) }
         self.shortcuts = [local].compactMap { $0 } + additionalActions
@@ -152,7 +153,7 @@ public struct ModelStatusButton: View {
         .task(id: showingPopover) {
             while !Task.isCancelled {
                 systemMemory = LocalModelHardware.memoryStatus
-                readings = showingPopover ? MemoryReadings() : nil
+                readings = showingPopover ? MemoryReadings.read(inProcess: inProcess) : nil
                 try? await Task.sleep(for: .seconds(showingPopover ? 1 : 2))
             }
         }
@@ -217,8 +218,8 @@ public struct ModelStatusButton: View {
                     }
                 }
                 Divider()
-                Text("System memory").font(.headline)
-                SystemMemoryDetails(memory: systemMemory, readings: readings)
+                Text(inProcess ? "Memory usage" : "System memory").font(.headline)
+                SystemMemoryDetails(memory: systemMemory, readings: readings, inProcess: inProcess)
             }
             if !shortcuts.isEmpty {
                 VStack(spacing: 8) {

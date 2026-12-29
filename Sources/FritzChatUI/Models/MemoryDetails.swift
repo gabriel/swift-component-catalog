@@ -1,4 +1,5 @@
 import FritzChatCore
+import Metal
 import SwiftUI
 
 func memorySize(_ bytes: UInt64) -> String {
@@ -44,10 +45,19 @@ public struct ModelMemoryAttempt {
     }
 }
 
-/// System-wide readings sampled while the popover is open.
+/// Metal measures only the host process. Swap and pressure cover the whole Mac.
 struct MemoryReadings {
     var pressure: DispatchSource.MemoryPressureEvent? = LocalModelHardware.memoryPressure
     var swap: UInt64? = LocalModelHardware.swapUsedBytes
+    var metal: UInt64?
+
+    static func read(inProcess: Bool) -> Self {
+        var readings = Self()
+        if inProcess, let device = MTLCreateSystemDefaultDevice(), device.hasUnifiedMemory {
+            readings.metal = UInt64(device.currentAllocatedSize)
+        }
+        return readings
+    }
 
     var explanation: String {
         switch pressure {
@@ -87,16 +97,21 @@ struct PressureRow: View {
 struct SystemMemoryDetails: View {
     let memory: LocalModelHardware.MemoryStatus?
     let readings: MemoryReadings?
+    let inProcess: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if let memory {
+            if inProcess {
+                let app = ProcessInfo.processInfo.processName
+                MemoryRow("\(app) GPU memory (Metal)", readings?.metal.map(memorySize) ?? "Unavailable")
+                    .help("Memory this app allocates for GPU work, including its interface. The CPU and GPU share RAM, so this can overlap with model buffers.")
+            } else if let memory {
                 MemoryRow("RAM in use", memorySize(memory.totalBytes - memory.freeAndCachedBytes))
                     .help("Memory used across your Mac, excluding free and cached RAM.")
             }
             if let swap = readings?.swap {
                 MemoryRow("Swap on disk", swap == 0 ? "None" : memorySize(swap))
-                    .help("Disk space macOS uses to free up RAM.")
+                    .help("Disk space macOS uses to free up RAM across your Mac.")
             }
             if let readings {
                 Text(readings.explanation)

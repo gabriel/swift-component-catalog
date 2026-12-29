@@ -25,3 +25,13 @@ The attached screenshot shows the idle toolbar popover with memory pressure, RAM
 > Monitor gabriel/swift-component-catalog #18 on the updated head for simpler memory details via GitHub CLI. Work in /Users/local/projects/hancho-popover-components. Follow all automatic checks, diagnose failures, coordinate with me before editing, fix related failures, commit, push, and recheck any changed head. Do not merge, deploy, launch apps, or run GUI tests locally. Clean up your processes and report the tested SHA and run links. This prompt is logged.
 
 > I’m integrating the latest main into this branch to preserve model grouping. Monitor the updated head of gabriel/swift-component-catalog #18 after I push it. Same monitoring and repair instructions as before. I’ll handle pin updates. This prompt is logged.
+
+## User follow-up
+
+> are there other stats that are useful other than RAM in use which is just the opposite of free mem... what was metal
+
+> Show Hancho’s GPU memory (Metal) in both states
+
+## Delegated checks for the GPU reading
+
+> Monitor gabriel/swift-component-catalog #18 through all checks on the new head for the GPU memory row using GitHub CLI. Work in /Users/local/projects/hancho-popover-components. Diagnose failures, coordinate with me before editing, fix related failures, commit, push and recheck updated heads. No merging, deployment, app launches or local GUI tests. Clean up your processes. Report the SHA and checks with run links. This prompt is logged.

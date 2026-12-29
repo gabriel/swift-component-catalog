@@ -1,9 +1,16 @@
 import Darwin
 @testable import FritzChatCore
 @testable import FritzChatUI
+import Metal
 import XCTest
 
 final class ModelStatusMemoryTests: XCTestCase {
+    func testMetalReadingDoesNotRequireALoadedModel() {
+        XCTAssertNil(MemoryReadings.read(inProcess: false).metal)
+        let reading = MemoryReadings.read(inProcess: true)
+        XCTAssertEqual(reading.metal != nil, MTLCreateSystemDefaultDevice()?.hasUnifiedMemory == true)
+    }
+
     func testDetailsExplainCurrentPressureIndependentlyOfSwap() {
         let swap: UInt64 = 2 << 30
         XCTAssertTrue(MemoryReadings(pressure: .normal, swap: swap).explanation.contains("disk"))
