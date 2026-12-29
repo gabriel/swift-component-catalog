@@ -28,6 +28,8 @@ Local Models opens with the highest **Score** first. Expand a row to compare the
 
 **May fit** means closing other apps could make room for the model. **Low memory** means the weights would exhaust this Mac’s maximum model budget or there is no budget left after reserves. **Runnable** and picks still require the reference window to fit the current budget.
 
+Hosts can enable **Est. tokens/s** with `showsEstimatedSpeed` and supply an `estimatedTokensPerSecond` range on each row. Both layouts sort by the midpoint, fastest first. Click again for slowest first. Missing estimates appear as a dash and sort last in either direction.
+
 **Popularity** shows all-time Hugging Face downloads across the source repository. Hover for its name and the snapshot date. All variants in one repository share its count. A dash means unavailable. Sort by **Popularity** for most downloads first or **Download** for file size. Both rankings stay visible in narrow windows.
 
 Select **Families** to browse the tree by family and major version. Expand **Qwen → 4.x** to compare Qwen4 builds. Click the filter icon on a family to compare its versions, even when collapsed. The family menu works in either layout. Return to **All Families** to restore the grouped view. Sort by total or active parameters, quantization or variant using the **List** column headers or the sort menu. In **Families**, the chosen metric replaces **Est. RAM**. Versions stay in model names. Choose **Version** in the sort menu for numeric ordering. The catalog remembers the layout, sort direction and collapsed families and versions.

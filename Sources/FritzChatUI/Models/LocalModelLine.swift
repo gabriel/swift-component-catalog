@@ -16,6 +16,7 @@ struct LocalModelLine: View {
     let sortedBy: LocalModelSort?
     let width: CGFloat
     let showsTree: Bool
+    var showsEstimatedSpeed = false
     var sort: ((LocalModelSort.Column) -> Void)?
     var expanded = false
 
@@ -30,7 +31,8 @@ struct LocalModelLine: View {
             return [.memory]
         }
         let columns: [LocalModelSort.Column] = [.family, .memory, .context, .released]
-        let count = [980, 1060, 1190, 1280].prefix { width >= $0 }.count
+        let available = width - (showsEstimatedSpeed ? 96 : 0)
+        let count = [980, 1060, 1190, 1280].prefix { available >= $0 }.count
         if let column = sortedBy?.column, columns.contains(column) {
             return Set([column] + columns.filter { $0 != column }.prefix(max(0, count - 1)))
         }
@@ -39,6 +41,9 @@ struct LocalModelLine: View {
 
     var body: some View {
         let secondary = secondaryColumns
+        // Preserve the model name and quantization at compact widths.
+        // Parameter counts are also in the name and remain sortable via the menu.
+        let showCounts = !showsTree && (!showsEstimatedSpeed || width >= 920)
         HStack(spacing: showsTree ? 16 : 6) {
             column(.name) { row in
                 HStack(spacing: 6) {
@@ -66,6 +71,20 @@ struct LocalModelLine: View {
                     Text("—").help("Chat capability scores apply to language models.")
                 }
             }.frame(width: 54, alignment: .leading)
+            if showsEstimatedSpeed {
+                column(.speed) { row in
+                    if let range = row.estimatedTokensPerSecond {
+                        let label = "\(range.lowerBound)–\(range.upperBound)"
+                        let details = "Estimated output on this Mac after loading, \(label) tokens per second."
+                        Text(label).monospacedDigit().help(details)
+                            .accessibilityLabel("Estimated tokens per second").accessibilityValue(label)
+                    } else {
+                        Text("—").foregroundStyle(.secondary)
+                            .accessibilityLabel("Speed estimate unavailable")
+                            .help("No speed estimate for this model on this Mac.")
+                    }
+                }.frame(width: 90, alignment: .leading)
+            }
             column(.popularity) { row in
                 Text(row.popularity?.formatted() ?? "—")
                     .monospacedDigit().minimumScaleFactor(0.8)
@@ -77,12 +96,12 @@ struct LocalModelLine: View {
                     Text(row.family).help(row.family)
                 }.frame(width: 88, alignment: .leading)
             }
-            if !showsTree || secondary.contains(.size) {
+            if showCounts || sortedBy?.column == .size {
                 column(.size) { row in
                     Text(parameterCount(row.comparison.parametersB)).monospacedDigit()
                 }.frame(width: 45, alignment: .leading)
             }
-            if !showsTree || secondary.contains(.active) {
+            if showCounts || sortedBy?.column == .active {
                 column(.active) { row in
                     Text(parameterCount(row.comparison.activeParametersB)).monospacedDigit()
                 }.frame(width: 51, alignment: .leading)
@@ -100,7 +119,7 @@ struct LocalModelLine: View {
                 }.frame(width: 55, alignment: .leading)
             }
             // At minimum width a manually selected secondary metric takes
-            // the hardware column's place. Keep both rankings visible.
+            // the hardware column's place. Keep the rankings visible.
             if showsTree || width >= 890 || secondary.isEmpty {
                 Group {
                     if let row { fit(row) }
@@ -319,6 +338,7 @@ private extension LocalModelSort.Column {
     var help: String {
         switch self {
         case .score: "Scores use different benchmarks. Expand a model to see how the score was determined."
+        case .speed: "Estimated output tokens per second on this Mac after loading. Sort by the midpoint of each range."
         case .popularity: "All-time Hugging Face downloads for the source repository. Variants share one count."
         case .download: "Download size in bytes."
         case .size: "Total model parameters. B means billion and M means million."

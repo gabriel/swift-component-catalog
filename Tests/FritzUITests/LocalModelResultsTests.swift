@@ -13,7 +13,7 @@ final class LocalModelResultsTests: XCTestCase {
                      installed: Bool = false, running: Bool = false, capabilities: [String] = [],
                      category: AIModelCategory = .llm, state: LocalModelInstallState? = nil,
                      weights: UInt64? = nil, cache: UInt64? = nil, specs: [String: Any]? = nil,
-                     quantization: String? = nil, sha256: String? = nil) throws -> LocalModelRow {
+                     quantization: String? = nil, sha256: String? = nil, speed: ClosedRange<Int>? = nil) throws -> LocalModelRow {
         var properties: [String: Any] = [
             "id": id, "name": id, "family": family ?? id, "size": memory * 1_000_000_000,
             "memory_gb": memory, "category": category.rawValue, "archived": archived,
@@ -42,7 +42,8 @@ final class LocalModelResultsTests: XCTestCase {
         let data = try JSONSerialization.data(withJSONObject: properties)
         let pin = try JSONDecoder().decode(NativeModelDescriptor.self, from: data)
         return LocalModelRow(id: id, name: id, help: "", descriptor: pin, status: nil,
-                             isRunning: running, installed: installed, isChat: category == .llm, download: state)
+                             isRunning: running, installed: installed, isChat: category == .llm, download: state,
+                             estimatedTokensPerSecond: speed)
     }
 
     @MainActor func testFamilyColumnsShowOneComparisonAlongsideRankings() {
@@ -143,6 +144,27 @@ final class LocalModelResultsTests: XCTestCase {
             XCTAssertNil(score.benchmark)
             XCTAssertTrue(score.isEstimate)
             XCTAssertEqual(score.points, 80)
+        }
+    }
+
+    func testSpeedSortUsesNumericMidpointsAndKeepsMissingEstimatesLast() throws {
+        let models = try [
+            row("Unknown", family: "Demo"),
+            row("Wide", family: "Demo", speed: 7...30),
+            row("Fast", family: "Demo", speed: 100...160),
+            row("Narrow", family: "Demo", speed: 16...20),
+            row("Another", family: "Demo", speed: 15...22),
+        ]
+        XCTAssertEqual(LocalModelSort.Column.speed.initialOrder, .reverse)
+        XCTAssertEqual(models[1].speedMidpoint, 18.5)
+        for layout in LocalModelLayout.allCases {
+            func names(_ order: SortOrder) throws -> [String] {
+                let data = try JSONEncoder().encode([LocalModelSort(column: .speed, order: order)])
+                let saved = try JSONDecoder().decode([LocalModelSort].self, from: data)
+                return LocalModelResults(models, hardware: mac, layout: layout, sort: saved).rows.map(\.name)
+            }
+            XCTAssertEqual(try names(.reverse), ["Fast", "Another", "Wide", "Narrow", "Unknown"])
+            XCTAssertEqual(try names(.forward), ["Narrow", "Another", "Wide", "Fast", "Unknown"])
         }
     }
 
