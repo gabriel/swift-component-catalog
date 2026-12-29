@@ -57,3 +57,7 @@ The screenshot shows the menu bar’s All Usage tab, with compact gauges, icon h
 ## Delegated checks for the menu bar styling
 
 > Monitor gabriel/swift-component-catalog #18 after the menu bar styling update. Use GitHub CLI for all automatic checks, and follow each updated head. Coordinate before edits, fix related failures, commit, push and recheck. No merging, deployments, app launches or local GUI tests. Clean up your processes and return the tested SHA and run links. This prompt is logged.
+
+## Delegated verification of the loaded layout
+
+> Monitor the updated PR with the more compact loaded model layout. Follow every automatic check with GitHub CLI. Coordinate before edits, fix related failures, commit, push and recheck. No merging, deployments, app launches or local GUI tests. Clean up your processes and return the tested SHA and run links. This prompt is logged.

@@ -51,8 +51,8 @@ public struct LocalModelStatus: Identifiable, Sendable {
 
 public struct ModelStatusButton: View {
     @State private var showingPopover = false
-    private enum Tab: String, CaseIterable { case summary = "Summary", details = "Details" }
-    @State private var tab = Tab.summary
+    private enum Tab: String, CaseIterable { case overview = "Overview", details = "Details" }
+    @State private var tab = Tab.overview
     @State private var popoverHeight: CGFloat?
     let models: [LocalModelStatus]
     let chatModel: LocalModelStatus?
@@ -108,7 +108,7 @@ public struct ModelStatusButton: View {
         let summary = models.isEmpty ? "No local model running" : status
 
         Button {
-            tab = .summary
+            tab = .overview
             popoverHeight = nil
             showingPopover.toggle()
         } label: {
@@ -139,7 +139,7 @@ public struct ModelStatusButton: View {
         .help("\(summary)\n\(spokenMemory)")
         .popover(isPresented: $showingPopover, arrowEdge: .bottom) {
             VStack(spacing: 0) {
-                MemoryUsageTabs(Tab.allCases, selected: tab) { tab = $0 }
+                MemoryUsageTabs(Tab.allCases, selected: tab, title: \.rawValue) { tab = $0 }
                     .padding(.horizontal, 12)
                     .padding(.top, 12)
                 // Measure the full stack so live readings resize the popover.
@@ -197,7 +197,17 @@ public struct ModelStatusButton: View {
                 MemoryRow(label, weights).padding(.horizontal, 12)
             }
             if let attempt {
-                AttemptSummary(attempt: attempt, showName: chatModel?.name != attempt.modelName)
+                let sameModel = chatModel?.name == attempt.modelName
+                if sameModel, attempt.outcome == LocalModelStatus.Phase.loaded.title,
+                   chatModel?.phase == .loaded, attempt.failure == nil {
+                    // The model heading already shows the outcome. Keep any pressure warning.
+                    if attempt.peakPressure != .normal {
+                        PressureRow(title: "Peak pressure during load", pressure: attempt.peakPressure)
+                            .memoryRows()
+                    }
+                } else {
+                    AttemptSummary(attempt: attempt, showName: !sameModel)
+                }
             }
             if models.isEmpty {
                 Label(summary, systemImage: "cpu")

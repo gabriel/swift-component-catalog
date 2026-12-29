@@ -42,15 +42,17 @@ public struct MemoryUsageBar: View {
     }
 }
 
-public struct MemoryUsageTabs<Tab: RawRepresentable & Hashable>: View where Tab.RawValue == String {
+public struct MemoryUsageTabs<Tab: Hashable>: View {
     @Environment(\.colorScheme) private var theme
     private let tabs: [Tab]
     private let selection: Tab
+    private let title: KeyPath<Tab, String>
     private let select: (Tab) -> Void
 
-    public init(_ tabs: [Tab], selected: Tab, select: @escaping (Tab) -> Void) {
+    public init(_ tabs: [Tab], selected: Tab, title: KeyPath<Tab, String>, select: @escaping (Tab) -> Void) {
         self.tabs = tabs
         self.selection = selected
+        self.title = title
         self.select = select
     }
 
@@ -61,7 +63,7 @@ public struct MemoryUsageTabs<Tab: RawRepresentable & Hashable>: View where Tab.
                 Button {
                     select(tab)
                 } label: {
-                    Text(tab.rawValue)
+                    Text(tab[keyPath: title])
                         .fontWeight(selected ? .semibold : .regular)
                         .foregroundStyle(selected ? .primary : .secondary)
                         .frame(maxWidth: .infinity, minHeight: 25)
