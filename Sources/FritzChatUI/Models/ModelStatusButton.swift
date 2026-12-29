@@ -52,6 +52,7 @@ public struct LocalModelStatus: Identifiable, Sendable {
 public struct ModelStatusButton: View {
     @State private var showingPopover = false
     @State private var expanded = false
+    @State private var popoverHeight: CGFloat?
     let models: [LocalModelStatus]
     let chatModel: LocalModelStatus?
     let modelWeights: UInt64?
@@ -107,6 +108,7 @@ public struct ModelStatusButton: View {
 
         Button {
             expanded = false
+            popoverHeight = nil
             showingPopover.toggle()
         } label: {
             HStack(spacing: 6) {
@@ -135,12 +137,17 @@ public struct ModelStatusButton: View {
         .accessibilityValue("\(summary), \(spokenMemory)")
         .help("\(summary)\n\(spokenMemory)")
         .popover(isPresented: $showingPopover, arrowEdge: .bottom) {
-            ViewThatFits(in: .vertical) {
-                details(summary: summary, weights: weights).fixedSize(horizontal: false, vertical: true)
-                ScrollView { details(summary: summary, weights: weights) }
+            // Measure the full stack so a disclosure or model change resizes
+            // the popover instead of scrolling inside its original short frame.
+            ScrollView {
+                details(summary: summary, weights: weights)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { height in
+                        if height > 0 { popoverHeight = min(height, 570) }
+                    }
             }
-            .frame(width: 378)
-            .frame(maxHeight: 570, alignment: .top)
+            .frame(width: 378, height: popoverHeight)
+            .presentationSizing(.fitted)
             .monospacedDigit()
         }
         .task(id: showingPopover) {
