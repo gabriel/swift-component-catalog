@@ -1,8 +1,26 @@
 import Darwin
 @testable import FritzChatCore
+@testable import FritzChatUI
+import Metal
 import XCTest
 
 final class ModelStatusMemoryTests: XCTestCase {
+    func testMetalReadingDoesNotRequireALoadedModel() {
+        XCTAssertNil(MemoryReadings.read(inProcess: false).metal)
+        let reading = MemoryReadings.read(inProcess: true)
+        XCTAssertEqual(reading.metal != nil, MTLCreateSystemDefaultDevice()?.hasUnifiedMemory == true)
+    }
+
+    func testDetailsExplainCurrentPressureIndependentlyOfSwap() {
+        let swap: UInt64 = 2 << 30
+        let normal = MemoryReadings(pressure: .normal, swap: swap).explanation
+        XCTAssertTrue(normal.contains("pageable"))
+        XCTAssertEqual(normal, MemoryReadings(pressure: .normal, swap: 0).explanation)
+        XCTAssertTrue(MemoryReadings(pressure: .warning, swap: 0).explanation.contains("low"))
+        XCTAssertTrue(MemoryReadings(pressure: .critical, swap: nil).explanation.contains("critically"))
+        XCTAssertTrue(MemoryReadings(pressure: nil, swap: swap).explanation.contains("couldn’t report"))
+    }
+
     func testAvailabilityIncludesPageableMemoryAndCountsCachesOnce() {
         let gib: UInt64 = 1 << 30
         let pageSize: UInt64 = 16_384
