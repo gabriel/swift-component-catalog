@@ -257,6 +257,20 @@ public typealias LocalModelSpecs = ModelCatalogTypes.LocalModelSpecs
 public typealias NativeCatalogUpdates = ModelCatalogUpdates.CatalogUpdates
 public typealias NativeCatalogRelease = ModelCatalogUpdates.CatalogRelease
 
+/// Newer clients also install complete split GGUFs. The original v1
+/// array remains readable by clients that can only install single files.
+public struct NativeChatInventory<Model: Decodable>: Decodable {
+    public let models: [Model]
+
+    private enum CodingKeys: String, CodingKey { case models, splitModels = "split_models" }
+
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        models = try values.decode([Model].self, forKey: .models)
+            + (values.decodeIfPresent([Model].self, forKey: .splitModels) ?? [])
+    }
+}
+
 public enum LocalModelCapabilities {
     public static func tags(_ capabilities: [String]?, tests capabilityTests: [String: Bool]?,
                             runtimeVerified: Bool?, additional: [String] = []) -> [String] {

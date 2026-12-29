@@ -122,6 +122,18 @@ final class LocalModelResultsTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(good.score).explanation.hasPrefix("Estimated score"))
         XCTAssertTrue(try XCTUnwrap(good.score).explanation.contains("other builds"))
 
+        var indexed = proxy
+        indexed["artificial_analysis"] = ["model": "Sample (Xhigh)", "slug": "sample",
+                                          "score": 24, "as_of": "2026-12-29"] as [String: Any]
+        for count in [0, 3] {
+            let score = try XCTUnwrap(row("Indexed", passed: count, specs: indexed).score)
+            XCTAssertEqual(score.points, 24)
+            XCTAssertTrue(score.isEstimate)
+            XCTAssertTrue(score.explanation.contains("Artificial Analysis Intelligence Index"))
+            XCTAssertTrue(score.explanation.contains("Sample (Xhigh) before quantization"))
+            XCTAssertEqual(score.benchmark?.median, 96.1)
+        }
+
         let stale = try row("Stale", specs: measured, sha256: String(repeating: "b", count: 64))
         XCTAssertNil(stale.score?.benchmark)
         XCTAssertEqual(stale.score?.points, 80)

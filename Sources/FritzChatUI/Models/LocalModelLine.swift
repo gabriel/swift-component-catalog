@@ -318,7 +318,7 @@ struct LocalModelLine: View {
 private extension LocalModelSort.Column {
     var help: String {
         switch self {
-        case .score: "Capability out of 100. Expand a model to see how the score was determined."
+        case .score: "Scores use different benchmarks. Expand a model to see how the score was determined."
         case .popularity: "All-time Hugging Face downloads for the source repository. Variants share one count."
         case .download: "Download size in bytes."
         case .size: "Total model parameters. B means billion and M means million."
@@ -334,6 +334,9 @@ extension LocalModelComparison.Score {
     var label: String { points.formatted() }
 
     var explanation: String {
+        if let index = artificialAnalysis {
+            return "Artificial Analysis Intelligence Index \(label) · \(index.model) before quantization (\(index.asOf))"
+        }
         let basis: String
         if let benchmark {
             if benchmark.isExact {
@@ -362,7 +365,12 @@ struct LocalModelScoreDetails: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
-                Text(score.explanation).foregroundStyle(.secondary)
+                if let index = score.artificialAnalysis {
+                    Link(score.explanation, destination: URL(string: "https://artificialanalysis.ai/models")!
+                        .appending(component: index.slug))
+                } else {
+                    Text(score.explanation).foregroundStyle(.secondary)
+                }
                 if let source = score.benchmark?.source {
                     if compact {
                         Spacer(minLength: 0)
