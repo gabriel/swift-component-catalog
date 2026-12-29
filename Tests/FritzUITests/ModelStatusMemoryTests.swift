@@ -1,8 +1,18 @@
 import Darwin
 @testable import FritzChatCore
+@testable import FritzChatUI
 import XCTest
 
 final class ModelStatusMemoryTests: XCTestCase {
+    func testDetailsExplainCurrentPressureIndependentlyOfSwap() {
+        let swap: UInt64 = 2 << 30
+        XCTAssertTrue(MemoryReadings(pressure: .normal, swap: swap).explanation.contains("disk"))
+        XCTAssertTrue(MemoryReadings(pressure: .normal, swap: 0).explanation.contains("cached"))
+        XCTAssertTrue(MemoryReadings(pressure: .warning, swap: 0).explanation.contains("low"))
+        XCTAssertTrue(MemoryReadings(pressure: .critical, swap: nil).explanation.contains("critically"))
+        XCTAssertTrue(MemoryReadings(pressure: nil, swap: swap).explanation.contains("couldn’t report"))
+    }
+
     func testAvailabilityIncludesPageableMemoryAndCountsCachesOnce() {
         let gib: UInt64 = 1 << 30
         let pageSize: UInt64 = 16_384

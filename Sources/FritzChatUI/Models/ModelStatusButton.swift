@@ -57,7 +57,6 @@ public struct ModelStatusButton: View {
     let chatModel: LocalModelStatus?
     let modelWeights: UInt64?
     let attempt: ModelMemoryAttempt?
-    let inProcess: Bool
     private let statusName: (LocalModelStatus) -> String
     private let shortcuts: [Shortcut]
     private let selectModel: (LocalModelStatus) -> Void
@@ -76,8 +75,9 @@ public struct ModelStatusButton: View {
         }
     }
 
+    // Keep the inProcess argument for clients that previously requested Metal statistics.
     public init(models: [LocalModelStatus], chatModel: LocalModelStatus?, modelWeights: UInt64? = nil,
-                attempt: ModelMemoryAttempt? = nil, inProcess: Bool = false,
+                attempt: ModelMemoryAttempt? = nil, inProcess _: Bool = false,
                 statusName: @escaping (LocalModelStatus) -> String = { $0.name },
                 openLocalModels: (() -> Void)? = nil,
                 additionalActions: [Shortcut] = [], selectModel: @escaping (LocalModelStatus) -> Void) {
@@ -85,7 +85,6 @@ public struct ModelStatusButton: View {
         self.chatModel = chatModel
         self.modelWeights = modelWeights
         self.attempt = attempt
-        self.inProcess = inProcess
         self.statusName = statusName
         let local = openLocalModels.map { Shortcut("Local Models", systemImage: "cpu", action: $0) }
         self.shortcuts = [local].compactMap { $0 } + additionalActions
@@ -151,16 +150,9 @@ public struct ModelStatusButton: View {
             .monospacedDigit()
         }
         .task(id: showingPopover) {
-            var previous: LocalModelHardware.MemoryStatus?
             while !Task.isCancelled {
-                let memory = LocalModelHardware.memoryStatus
-                systemMemory = memory
-                if showingPopover {
-                    readings = MemoryReadings(memory: memory, previous: previous, inProcess: inProcess)
-                    previous = memory
-                } else {
-                    readings = nil
-                }
+                systemMemory = LocalModelHardware.memoryStatus
+                readings = showingPopover ? MemoryReadings() : nil
                 try? await Task.sleep(for: .seconds(showingPopover ? 1 : 2))
             }
         }
@@ -217,12 +209,11 @@ public struct ModelStatusButton: View {
                 .accessibilityIdentifier("memory-details")
             }
             if expanded {
-                if let attempt { AttemptDetails(attempt: attempt) }
                 ForEach(models) { model in
                     if let memory = model.memory {
                         Divider()
                         Text(models.count > 1 ? statusName(model) : "Model memory").font(.headline)
-                        ModelMemoryDetails(memory: memory, usage: model.lastUsage)
+                        ModelMemoryDetails(memory: memory)
                     }
                 }
                 Divider()
@@ -259,7 +250,6 @@ private extension LocalModelHardware.MemoryStatus {
 
     var summary: String {
         "\(toolbarLabel) (\(memorySize(freeAndCachedBytes)) of \(memorySize(totalBytes)))"
-            + "\n\(memorySize(availableBytes)) available including \(memorySize(pageableAppBytes)) of pageable app memory"
     }
 }
 

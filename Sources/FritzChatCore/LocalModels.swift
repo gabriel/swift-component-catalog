@@ -91,8 +91,6 @@ public struct LocalModelHardware: Sendable {
         package let unusedBytes: UInt64
         package let wiredBytes: UInt64
         package let compressedBytes: UInt64
-        package let swapInBytes: UInt64
-        package let swapOutBytes: UInt64
         package var freeAndCachedFraction: Double { Double(freeAndCachedBytes) / Double(totalBytes) }
         package var availableFraction: Double { Double(availableBytes) / Double(totalBytes) }
 
@@ -112,8 +110,6 @@ public struct LocalModelHardware: Sendable {
             unusedBytes = unused * pageSize
             wiredBytes = UInt64(stats.wire_count) * pageSize
             compressedBytes = UInt64(stats.compressor_page_count) * pageSize
-            swapInBytes = stats.swapins * pageSize
-            swapOutBytes = stats.swapouts * pageSize
         }
     }
 
@@ -126,7 +122,6 @@ public struct LocalModelHardware: Sendable {
     public static var freeAndCachedBytes: UInt64? { memoryStatus?.freeAndCachedBytes }
 
     package static var swapUsedBytes: UInt64? { kernelValue("vm.swapusage", xsw_usage())?.xsu_used }
-    package static var usableBytes: UInt64? { kernelValue("hw.memsize_usable", UInt64(0)) }
 
     private static func kernelValue<T>(_ name: String, _ initial: T) -> T? {
         var value = initial
