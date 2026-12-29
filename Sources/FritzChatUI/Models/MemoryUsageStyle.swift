@@ -1,0 +1,84 @@
+import SwiftUI
+
+public extension View {
+    func memoryUsageCard() -> some View {
+        background(.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 12))
+            .overlay {
+                RoundedRectangle(cornerRadius: 12)
+                    .strokeBorder(.primary.opacity(0.065), lineWidth: 0.7).allowsHitTesting(false)
+            }
+    }
+}
+
+public struct MemoryUsageBar: View {
+    private let fraction: Double
+    private let tint: Color
+    private let peak: Double?
+
+    public init(fraction: Double, tint: Color, peak: Double? = nil) {
+        self.fraction = max(0, min(1, fraction))
+        self.tint = tint
+        self.peak = peak
+    }
+
+    public var body: some View {
+        GeometryReader { geo in
+            Capsule()
+                .fill(.primary.opacity(0.08))
+                .overlay(alignment: .leading) {
+                    Capsule().fill(tint)
+                        .frame(width: geo.size.width * fraction)
+                }
+                .overlay(alignment: .leading) {
+                    if let peak {
+                        Rectangle().fill(.primary.opacity(0.75))
+                            .frame(width: 1.5, height: 10)
+                            .offset(x: min(1, peak) * (geo.size.width - 1.5))
+                    }
+                }
+        }
+        .frame(height: 8)
+        .accessibilityHidden(true)
+    }
+}
+
+public struct MemoryUsageTabs<Tab: RawRepresentable & Hashable>: View where Tab.RawValue == String {
+    @Environment(\.colorScheme) private var theme
+    private let tabs: [Tab]
+    private let selection: Tab
+    private let select: (Tab) -> Void
+
+    public init(_ tabs: [Tab], selected: Tab, select: @escaping (Tab) -> Void) {
+        self.tabs = tabs
+        self.selection = selected
+        self.select = select
+    }
+
+    public var body: some View {
+        HStack(spacing: 0) {
+            ForEach(tabs, id: \.self) { tab in
+                let selected = selection == tab
+                Button {
+                    select(tab)
+                } label: {
+                    Text(tab.rawValue)
+                        .fontWeight(selected ? .semibold : .regular)
+                        .foregroundStyle(selected ? .primary : .secondary)
+                        .frame(maxWidth: .infinity, minHeight: 25)
+                        .background {
+                            if selected {
+                                Capsule()
+                                    .fill(theme == .dark ? Color(white: 0.35) : .white)
+                                    .shadow(color: .black.opacity(0.16), radius: 2, y: 1)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(.primary.opacity(0.07), in: Capsule())
+        .buttonStyle(.plain)
+    }
+}

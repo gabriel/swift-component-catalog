@@ -51,7 +51,8 @@ public struct LocalModelStatus: Identifiable, Sendable {
 
 public struct ModelStatusButton: View {
     @State private var showingPopover = false
-    @State private var expanded = false
+    private enum Tab: String, CaseIterable { case summary = "Summary", details = "Details" }
+    @State private var tab = Tab.summary
     @State private var popoverHeight: CGFloat?
     let models: [LocalModelStatus]
     let chatModel: LocalModelStatus?
@@ -107,7 +108,7 @@ public struct ModelStatusButton: View {
         let summary = models.isEmpty ? "No local model running" : status
 
         Button {
-            expanded = false
+            tab = .summary
             popoverHeight = nil
             showingPopover.toggle()
         } label: {
@@ -137,16 +138,23 @@ public struct ModelStatusButton: View {
         .accessibilityValue("\(summary), \(spokenMemory)")
         .help("\(summary)\n\(spokenMemory)")
         .popover(isPresented: $showingPopover, arrowEdge: .bottom) {
-            // Measure the full stack so a disclosure or model change resizes
-            // the popover instead of scrolling inside its original short frame.
-            ScrollView {
-                details(summary: summary, weights: weights)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { height in
-                        if height > 0 { popoverHeight = min(height, 570) }
-                    }
+            VStack(spacing: 0) {
+                MemoryUsageTabs(Tab.allCases, selected: tab) { tab = $0 }
+                    .padding(.horizontal, 12)
+                    .padding(.top, 12)
+                // Measure the full stack so live readings resize the popover.
+                ScrollView {
+                    details(summary: summary, weights: weights)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { height in
+                            if height > 0 { popoverHeight = min(height, 529) }
+                        }
+                }
+                .id(tab)
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(height: popoverHeight)
             }
-            .frame(width: 378, height: popoverHeight)
+            .frame(width: 378)
             .presentationSizing(.fitted)
             .monospacedDigit()
         }
@@ -161,65 +169,41 @@ public struct ModelStatusButton: View {
 
     private func details(summary: String, weights: String?) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            PressureRow(title: "Memory pressure", pressure: readings?.pressure).font(.headline)
-            let total = systemMemory?.totalBytes ?? ProcessInfo.processInfo.physicalMemory
-            let free = systemMemory.map { memorySize($0.freeAndCachedBytes) } ?? "—"
-            MemoryRow("Free or cached", "\(free) of \(memorySize(total))")
-                .help("The toolbar shows the share of RAM that’s unused or can be reclaimed from caches.")
-            Divider()
+            SystemMemoryDetails(memory: systemMemory, readings: readings, inProcess: inProcess, expanded: tab == .details)
             ForEach(models) { model in
-                Button {
-                    showingPopover = false
-                    selectModel(model)
-                } label: {
-                    HStack {
-                        Text(statusName(model)).font(.headline).fixedSize(horizontal: false, vertical: true)
-                        Spacer()
-                        Text(model.title).foregroundStyle(.secondary).fixedSize()
-                        Image(systemName: "chevron.right").font(.caption)
+                VStack(alignment: .leading, spacing: 6) {
+                    Button {
+                        showingPopover = false
+                        selectModel(model)
+                    } label: {
+                        MemoryHeading(title: statusName(model), subtitle: model.title, symbol: "cpu", opensModel: true)
+                            .contentShape(Rectangle())
                     }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint("Opens Model Status")
-                if let memory = model.memory {
-                    ModelMemorySummary(memory: memory, usage: model.lastUsage)
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Opens Model Status")
+                    if let memory = model.memory {
+                        VStack(spacing: 0) {
+                            ModelMemorySummary(memory: memory, usage: model.lastUsage)
+                            if tab == .details {
+                                ModelMemoryDetails(memory: memory)
+                            }
+                        }
+                        .memoryRows()
+                    }
                 }
             }
             if let weights {
                 let label = models.contains { $0.memory != nil } ? "Other weights (est.)" : "Model weights (est.)"
-                MemoryRow(label, weights)
+                MemoryRow(label, weights).padding(.horizontal, 12)
             }
             if let attempt {
                 AttemptSummary(attempt: attempt, showName: chatModel?.name != attempt.modelName)
             }
-            HStack {
-                if models.isEmpty { Text(summary).foregroundStyle(.secondary) }
-                Spacer()
-                Button {
-                    expanded.toggle()
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(expanded ? "Hide details" : "Show details")
-                        Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                            .font(.caption.bold()).accessibilityHidden(true)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.link)
-                .accessibilityIdentifier("memory-details")
-            }
-            if expanded {
-                ForEach(models) { model in
-                    if let memory = model.memory {
-                        Divider()
-                        Text(models.count > 1 ? statusName(model) : "Model memory").font(.headline)
-                        ModelMemoryDetails(memory: memory)
-                    }
-                }
-                Divider()
-                Text(inProcess ? "Memory usage" : "System memory").font(.headline)
-                SystemMemoryDetails(memory: systemMemory, readings: readings, inProcess: inProcess)
+            if models.isEmpty {
+                Label(summary, systemImage: "cpu")
+                    .labelStyle(.titleAndIcon)
+                    .font(.callout).foregroundStyle(.secondary)
+                    .padding(.horizontal, 10)
             }
             if !shortcuts.isEmpty {
                 VStack(spacing: 8) {
@@ -239,7 +223,7 @@ public struct ModelStatusButton: View {
                 .modifier(FritzGlassControlGroup())
             }
         }
-        .padding(16)
+        .padding(12)
     }
 }
 
