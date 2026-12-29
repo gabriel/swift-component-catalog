@@ -46,6 +46,11 @@ public struct LocalModelRow: Identifiable {
     var familyKey: String { family.lowercased() }
     let comparison: LocalModelComparison
     var score: LocalModelComparison.Score? { isChat || kind == "LLM" ? comparison.score : nil }
+    let estimatedTokensPerSecond: ClosedRange<Int>?
+    var speedMidpoint: Double? {
+        estimatedTokensPerSecond.map { (Double($0.lowerBound) + Double($0.upperBound)) / 2 }
+    }
+
     var popularity: UInt64? { descriptor?.modelSpecs?.huggingFaceDownloads?.allTime }
     var popularityDetails: String {
         guard let downloads = descriptor?.modelSpecs?.huggingFaceDownloads else {
@@ -127,13 +132,14 @@ public struct LocalModelRow: Identifiable {
                 searchTerms: [String] = [], descriptor: (any LocalModelMetadata)?,
                 status: String?, isRunning: Bool, installed: Bool?,
                 context: ModelContext? = nil, isChat: Bool = true, cache: Cache? = nil,
-                download: LocalModelInstallState? = nil) {
+                download: LocalModelInstallState? = nil, estimatedTokensPerSecond: ClosedRange<Int>? = nil) {
         self.id = id
         self.name = name
         self.kind = kind
         self.family = descriptor?.discoveryFamily ?? "Other"
         self.comparison = descriptor?.comparison ?? LocalModelComparison(name: name)
         self.download = download
+        self.estimatedTokensPerSecond = estimatedTokensPerSecond
         let verifications = descriptor?.hardwareVerifications?.map { "Verified on \($0.hardware)\n\($0.details)" } ?? []
         self.help = ([help] + verifications).filter { !$0.isEmpty }.joined(separator: "\n")
         self.searchTerms = searchTerms
@@ -162,6 +168,7 @@ public struct LocalModelRow: Identifiable {
         self.family = Self.familyName(family)
         self.comparison = LocalModelComparison(name: name)
         self.download = nil
+        self.estimatedTokensPerSecond = nil
         self.help = help
         self.searchTerms = searchTerms
         self.capabilities = capabilities

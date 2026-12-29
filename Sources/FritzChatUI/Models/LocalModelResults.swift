@@ -14,12 +14,13 @@ enum LocalModelLayout: String, CaseIterable {
 
 struct LocalModelSort: SortComparator, Codable {
     enum Column: String, Codable, CaseIterable {
-        case score, popularity, family, name, version, size, active, quantization, variant
+        case score, speed, popularity, family, name, version, size, active, quantization, variant
         case released, download, memory, context, status
 
         var title: String {
             switch self {
             case .score: "Score"
+            case .speed: "Est. tokens/s"
             case .popularity: "Popularity"
             case .family: "Family"
             case .name: "Model"
@@ -38,7 +39,7 @@ struct LocalModelSort: SortComparator, Codable {
 
         var initialOrder: SortOrder {
             switch self {
-            case .score, .popularity, .version, .released: .reverse
+            case .score, .speed, .popularity, .version, .released: .reverse
             default: .forward
             }
         }
@@ -53,6 +54,7 @@ struct LocalModelSort: SortComparator, Codable {
         let right = rhs.comparison
         return switch column {
         case .score: compareValues(lhs.score?.points, rhs.score?.points)
+        case .speed: compareValues(lhs.speedMidpoint, rhs.speedMidpoint)
         case .popularity: compareValues(lhs.popularity, rhs.popularity)
         case .family: compareValues(lhs.familyKey, rhs.familyKey, using: { $0.localizedStandardCompare($1) })
         case .name: compareValues(lhs.name, rhs.name, using: { $0.localizedStandardCompare($1) })

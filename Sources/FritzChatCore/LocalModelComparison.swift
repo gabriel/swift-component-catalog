@@ -64,10 +64,11 @@ public struct LocalModelComparison: Sendable {
     public struct Score: Sendable {
         public let points: Double
         public let benchmark: Benchmark?
+        public let artificialAnalysis: LocalModelSpecs.IntelligenceIndex?
         public let reference: LocalModelSpecs.BaseECI?
         public let checks: Int?
         public let parametersB: Double?
-        public var isEstimate: Bool { benchmark?.isExact != true }
+        public var isEstimate: Bool { artificialAnalysis != nil || benchmark?.isExact != true }
 
         fileprivate init(specs: LocalModelSpecs?, sha256: String?, checks: Int?, parametersB: Double?) {
             benchmark = Benchmark(specs?.kingy, sha256: sha256)
@@ -75,6 +76,14 @@ public struct LocalModelComparison: Sendable {
             self.checks = checks
             self.parametersB = parametersB
 
+            // An upstream index is common to all builds of that release.
+            // Keep local measurements visible without blending their scales.
+            if let index = specs?.artificialAnalysis, (0...100).contains(index.score) {
+                artificialAnalysis = index
+                points = index.score
+                return
+            }
+            artificialAnalysis = nil
             if let benchmark, benchmark.isExact {
                 // Report the measured median directly, without blending in
                 // the smaller, separate set of three conversation checks.

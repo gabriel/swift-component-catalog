@@ -23,6 +23,7 @@ public struct LocalModelsWindow<Content: View>: Scene {
 public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Details: View>: View {
     private let rows: [LocalModelRow]
     private let capabilities: Set<String>
+    private let showsEstimatedSpeed: Bool
     private let allowsDownloadFilters: Bool
     private let clearHostFilters: (() -> Void)?
     private let resetID: UUID?
@@ -59,7 +60,8 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
     /// The host supplies its current activity and a manual check that returns
     /// a user-facing error on failure, or nil once the catalog is current.
     public init(rows: [LocalModelRow], selection: Binding<String?>, capabilities: Set<String>? = nil,
-                allowsDownloadFilters: Bool = true, clearHostFilters: (() -> Void)? = nil,
+                showsEstimatedSpeed: Bool = false, allowsDownloadFilters: Bool = true,
+                clearHostFilters: (() -> Void)? = nil,
                 resetID: UUID? = nil, openFile: (() -> Void)? = nil,
                 importStatus: String? = nil, importModel: @escaping () -> Void,
                 isRefreshingCatalog: Bool = false, refreshCatalog: (@MainActor () async -> String?)? = nil,
@@ -68,6 +70,7 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
                 @ViewBuilder actions: @escaping (String) -> Actions = { _ in EmptyView() },
                 @ViewBuilder details: @escaping (String) -> Details) {
         self.rows = rows
+        self.showsEstimatedSpeed = showsEstimatedSpeed
         self._selection = selection
         self.capabilities = capabilities ?? Set(rows.flatMap(\.capabilities))
         self.allowsDownloadFilters = allowsDownloadFilters
@@ -97,8 +100,10 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
     // No preference means Score. An explicitly saved empty array selects
     // For This Mac. Existing saved column choices keep their direction.
     private var sortOrder: [LocalModelSort] {
-        guard let localSortData else { return LocalModelSort.bestFirst }
-        return (try? JSONDecoder().decode([LocalModelSort].self, from: localSortData)) ?? LocalModelSort.bestFirst
+        guard let localSortData,
+              let saved = try? JSONDecoder().decode([LocalModelSort].self, from: localSortData),
+              showsEstimatedSpeed || !saved.contains(where: { $0.column == .speed }) else { return LocalModelSort.bestFirst }
+        return saved
     }
 
     private func sort(by column: LocalModelSort.Column) {
@@ -121,7 +126,7 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
         VStack(spacing: 0) {
             modelFilters
             LocalModelLine(hardware: hardware, sortedBy: sort.first, width: lineWidth,
-                           showsTree: showsTree, sort: self.sort)
+                           showsTree: showsTree, showsEstimatedSpeed: showsEstimatedSpeed, sort: self.sort)
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { lineWidth = $0 }
                 .padding(lineInsets).padding(.vertical, 6)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -305,7 +310,7 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
     private func modelRow(_ row: LocalModelRow, sort: LocalModelSort?) -> some View {
         let expanded = selection == row.id
         return LocalModelLine(row: row, hardware: hardware, sortedBy: sort, width: lineWidth,
-                              showsTree: showsTree, expanded: expanded)
+                              showsTree: showsTree, showsEstimatedSpeed: showsEstimatedSpeed, expanded: expanded)
             .frame(minHeight: 26)
             .contextMenu {
                 Button(expanded ? "Collapse Details" : "Show Details") {
@@ -328,10 +333,11 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
         let current = sortOrder.first
         return HStack(spacing: 8) {
             sources
-            LocalModelSortMenu(column: current?.column) { column in
+            LocalModelSortMenu(column: current?.column, showsEstimatedSpeed: showsEstimatedSpeed) { column in
                 if let column { sort(by: column) }
                 else { localSortData = try? JSONEncoder().encode([LocalModelSort]()) }
             }
+            .id(showsEstimatedSpeed)
             .fixedSize()
             .help("Score ranks capability. For This Mac favors models that fit and passed chat checks.")
             familyFilter
@@ -446,6 +452,7 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
 // Keep the same items under the pointer while the catalog updates during menu tracking.
 private struct LocalModelSortMenu: NSViewRepresentable {
     let column: LocalModelSort.Column?
+    let showsEstimatedSpeed: Bool
     let choose: (LocalModelSort.Column?) -> Void
     private var title: String { column?.title ?? "For This Mac" }
 
@@ -461,7 +468,7 @@ private struct LocalModelSortMenu: NSViewRepresentable {
         }
         add(nil)
         menu.addItem(.separator())
-        for column in LocalModelSort.Column.allCases { add(column) }
+        for column in LocalModelSort.Column.allCases where column != .speed || showsEstimatedSpeed { add(column) }
         let icon = NSImage(systemSymbolName: "arrow.up.arrow.down", accessibilityDescription: "Sort by")
         return NSPopUpButton(title: title, image: icon, pullDownMenu: menu)
     }

@@ -237,7 +237,7 @@ public struct NativeModelDescriptor: LocalModelMetadata, Decodable, Identifiable
     private struct Catalog: Decodable {
         struct Inventory: Decodable { let models: [NativeModelDescriptor] }
         struct OllamaInventory: Decodable { let models: [OllamaModelListing] }
-        let local_chat: Inventory
+        let local_chat: NativeChatInventory<NativeModelDescriptor>
         let local_decision: Inventory
         let ollama_local: OllamaInventory
     }

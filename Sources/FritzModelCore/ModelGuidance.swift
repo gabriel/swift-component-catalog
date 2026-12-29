@@ -37,7 +37,8 @@ extension ModelGuidance {
         struct Provider: Decodable { let models: [String: Entry] }
         struct Info: Decodable { let providers: [String: Provider] }
         let model_info: Info
-        let local_chat, local_decision, ollama_local: Inventory
+        let local_chat: NativeChatInventory<Entry>
+        let local_decision, ollama_local: Inventory
         let remote_decision: [String: Entry]
     }
 
