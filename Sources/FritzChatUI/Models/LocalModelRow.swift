@@ -52,6 +52,12 @@ public struct LocalModelRow: Identifiable {
     }
 
     var popularity: UInt64? { descriptor?.modelSpecs?.huggingFaceDownloads?.allTime }
+    func popularityLabel(locale: Locale = .current) -> String {
+        guard let popularity else { return "—" }
+        guard popularity >= 1_000 else { return popularity.formatted(.number.locale(locale)) }
+        return popularity.formatted(.number.notation(.compactName).precision(.fractionLength(1)).locale(locale))
+    }
+
     var popularityDetails: String {
         guard let downloads = descriptor?.modelSpecs?.huggingFaceDownloads else {
             return "No published download count for this model."

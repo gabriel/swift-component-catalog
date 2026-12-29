@@ -56,7 +56,7 @@ final class LocalModelResultsTests: XCTestCase {
         for field in [LocalModelSort.Column.size, .active, .quantization, .variant, .context, .released] {
             XCTAssertEqual(columns(field, width: 760), [field])
         }
-        XCTAssertEqual(columns(.score, tree: false), [.family, .memory])
+        XCTAssertEqual(columns(.score, tree: false), [.context, .memory])
     }
 
     @MainActor func testListKeepsEstimatedRAMAlongsideSpeedAndSelectedColumns() {
@@ -69,8 +69,9 @@ final class LocalModelResultsTests: XCTestCase {
             XCTAssertEqual(columns(width, sort: .memory), [.memory])
             XCTAssertEqual(columns(width, sort: .context), [.memory, .context])
         }
-        XCTAssertEqual(columns(1200), [.memory, .family])
-        XCTAssertEqual(columns(1400), [.memory, .family, .context, .released])
+        XCTAssertEqual(columns(1200), [.memory, .context])
+        XCTAssertEqual(columns(1200, sort: .released), [.memory, .released])
+        XCTAssertEqual(columns(1400, sort: .family), [.memory, .context, .released])
     }
 
     func testOnlyPublishedScoresRankModelsAndMissingScoresStayLast() throws {
@@ -169,6 +170,14 @@ final class LocalModelResultsTests: XCTestCase {
         let zero = try listing("Zero", 0, bytes: 40)
         let unknown = try row("Unknown", weights: 50)
         let models = [unknown, popular, zero, second, fewer]
+        let locale = Locale(identifier: "en_US")
+        XCTAssertEqual(unknown.popularityLabel(locale: locale), "—")
+        XCTAssertEqual(zero.popularityLabel(locale: locale), "0")
+        XCTAssertEqual(fewer.popularityLabel(locale: locale), "92")
+        XCTAssertEqual(try listing("Thousands", 10_275, bytes: 10).popularityLabel(locale: locale), "10.3K")
+        XCTAssertEqual(try listing("Millions", 3_699_999, bytes: 10).popularityLabel(locale: locale), "3.7M")
+        XCTAssertEqual(popular.popularityLabel(locale: locale), "5.0B")
+        XCTAssertTrue(popular.popularityDetails.contains(5_000_000_000.formatted()))
         XCTAssertNil(unknown.popularity)
         XCTAssertEqual(zero.popularity, 0)
         XCTAssertTrue(popular.popularityDetails.contains("2026-12-27"))
