@@ -82,13 +82,14 @@ struct SystemMemoryDetails: View {
     var body: some View {
         VStack(spacing: 6) {
             if let memory {
-                MemoryRow("Available / installed", "\(memorySize(memory.availableBytes)) / \(memorySize(memory.totalBytes))")
-                    .help("Includes memory macOS can reclaim by discarding caches or paging out app data.")
+                MemoryRow("Free + cached / installed", "\(memorySize(memory.freeAndCachedBytes)) / \(memorySize(memory.totalBytes))")
+                    .help("Unused, file-backed and purgeable pages. This is the share shown in the toolbar.")
                 Group {
-                    MemoryRow("Free and cached", memorySize(memory.freeAndCachedBytes))
-                        .help("Unused, file-backed and purgeable pages. Speculative pages count once.")
                     MemoryRow("Pageable app memory", memorySize(memory.pageableAppBytes))
                         .help("In use by apps. macOS can compress these pages or move them to disk.")
+                    let available = memory.availableFraction.formatted(.percent.precision(.fractionLength(0)))
+                    MemoryRow("Including pageable", "\(memorySize(memory.availableBytes)) · \(available)")
+                        .help("Free and cached memory plus pageable app memory. Using it all can cause swapping.")
                     MemoryRow("Host estimate", memorySize(memory.hostEstimateBytes))
                         .help("Starting point for the ordinary load budget, before reserves. Excludes wired, compressed and nonpurgeable app pages.")
                     MemoryRow("Unused / VM usable", "\(memorySize(memory.unusedBytes)) / \(readings?.usable.map(memorySize) ?? "—")")
@@ -102,7 +103,7 @@ struct SystemMemoryDetails: View {
                 }
                 .foregroundStyle(.secondary)
             } else {
-                MemoryRow("Available / installed", "— / \(memorySize(ProcessInfo.processInfo.physicalMemory))")
+                MemoryRow("Free + cached / installed", "— / \(memorySize(ProcessInfo.processInfo.physicalMemory))")
             }
             if let metal = readings?.metal {
                 MemoryRow("Metal / recommended", metal)
@@ -151,19 +152,34 @@ func cacheName(_ quantized: Bool) -> String {
 
 private struct FitDetails: View {
     let fit: LocalModelFit
+    var idleGrowth = false
+
+    private var method: String {
+        if idleGrowth { return "Idle growth" }
+        if fit.transferBytes > 0 { return "State transfer" }
+        if fit.expandedAfterLoad { return "Expanded after load" }
+        return fit.pageable ? "Minimum window" : "Automatic"
+    }
 
     var body: some View {
-        let resizing = fit.transferBytes > 0
-        let method = resizing ? "State transfer" : (fit.pageable ? "Minimum window" : "Automatic")
+        let resizing = idleGrowth || fit.transferBytes > 0
         VStack(spacing: 6) {
             MemoryRow(resizing ? "Resize estimates" : "Load estimates", method).fontWeight(.medium)
             Group {
+                if let minimum = fit.minimumContextTokens, let target = fit.targetContextTokens, minimum > 0, minimum < target {
+                    MemoryRow("Minimum / target", "\(minimum.formatted()) / \(target.formatted()) tokens")
+                        .help("The smallest window that preserves the prompt and the largest requested for this load.")
+                }
                 MemoryRow("Unified / budget", "\(memorySize(fit.systemBytes)) / \(memorySize(fit.systemLimitBytes))")
                     .help("Estimated buffers including Metal, compared with the unified memory budget at the time of the fit.")
                 MemoryRow(fit.expandedMetal ? "Metal / raised budget" : "Metal / budget",
                           "\(memorySize(fit.metalBytes)) / \(memorySize(fit.metalLimitBytes))")
                     .help("The estimated device portion and its limit at load time. Already included in unified memory.")
-                if resizing {
+                if fit.checkedAfterLoad == true, let system = fit.contextSystemLimitBytes, let metal = fit.contextMetalLimitBytes {
+                    MemoryRow("RAM / Metal for context", "\(memorySize(system)) / \(memorySize(metal))")
+                        .help("Unified memory / Metal for a larger cache, state and compute buffers after loading weights. Excludes pageable app memory and the host reserve. Metal overlaps RAM.")
+                }
+                if fit.transferBytes > 0 {
                     MemoryRow("State copied", memorySize(fit.transferBytes))
                         .help("Resize estimates exclude weights that stayed loaded.")
                 }
@@ -219,16 +235,34 @@ struct ModelMemoryDetails: View {
             if let fit = memory.fit, memory.extraContextTokens > 0 {
                 MemoryRow("Requested context", "\(fit.contextTokens.formatted()) tokens")
                 MemoryRow("Extra usable space", "+\(memory.extraContextTokens.formatted()) tokens")
-                    .help("Space from rounding up the minimum window. Already included in the usable context.")
+                    .help("Space from rounding up the selected window. Already included in the usable context.")
             }
             if let batch = memory.batchTokens, let micro = memory.microbatchTokens {
                 MemoryRow("Batch / microbatch", "\(batch.formatted()) / \(micro.formatted()) tokens")
                     .help("Logical batch and physical batch reported by the loaded context.")
             }
             MemoryRow("KV cache precision", cacheName(memory.quantized))
+            if let previous = memory.previousContextTokens, previous > 0,
+               let before = memory.previousBufferBytes {
+                Divider()
+                MemoryRow("Idle resize", "\(previous.formatted()) → \(memory.contextTokens.formatted()) tokens")
+                    .fontWeight(.medium)
+                Group {
+                    if before > memory.bufferBytes {
+                        MemoryRow("Buffers released", memorySize(before - memory.bufferBytes))
+                    } else {
+                        MemoryRow("Buffers added", memorySize(memory.bufferBytes - before))
+                    }
+                    if previous > memory.contextTokens {
+                        MemoryRow("Cache at resize", "Cleared")
+                            .help("The conversation is saved. The next send processes its messages again.")
+                    }
+                }
+                .foregroundStyle(.secondary)
+            }
             if let fit = memory.fit {
                 Divider()
-                FitDetails(fit: fit)
+                FitDetails(fit: fit, idleGrowth: (memory.previousContextTokens ?? 0) > 0)
             }
         }
     }
