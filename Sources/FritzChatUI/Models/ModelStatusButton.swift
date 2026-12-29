@@ -59,6 +59,7 @@ public struct ModelStatusButton: View {
     let modelWeights: UInt64?
     let attempt: ModelMemoryAttempt?
     let inProcess: Bool
+    private let compactLabel: Bool
     private let statusName: (LocalModelStatus) -> String
     private let shortcuts: [Shortcut]
     private let selectModel: (LocalModelStatus) -> Void
@@ -78,7 +79,7 @@ public struct ModelStatusButton: View {
     }
 
     public init(models: [LocalModelStatus], chatModel: LocalModelStatus?, modelWeights: UInt64? = nil,
-                attempt: ModelMemoryAttempt? = nil, inProcess: Bool = false,
+                attempt: ModelMemoryAttempt? = nil, inProcess: Bool = false, compactLabel: Bool = false,
                 statusName: @escaping (LocalModelStatus) -> String = { $0.name },
                 openLocalModels: (() -> Void)? = nil,
                 additionalActions: [Shortcut] = [], selectModel: @escaping (LocalModelStatus) -> Void) {
@@ -87,6 +88,7 @@ public struct ModelStatusButton: View {
         self.modelWeights = modelWeights
         self.attempt = attempt
         self.inProcess = inProcess
+        self.compactLabel = compactLabel
         self.statusName = statusName
         let local = openLocalModels.map { Shortcut("Local Models", systemImage: "cpu", action: $0) }
         self.shortcuts = [local].compactMap { $0 } + additionalActions
@@ -100,7 +102,6 @@ public struct ModelStatusButton: View {
         let weights = modelWeights.flatMap { $0 > 0 ? memorySize($0) : nil }
         let spokenMemory = (systemMemory?.summary ?? "Memory information unavailable")
             + (weights.map { ", \($0) estimated model weights" } ?? "")
-        let active = models.contains { $0.phase == .loaded || $0.phase == .running }
         let status = models.map { model in
             let buffers = model.memory.map { ", \(memorySize($0.bufferBytes)) model buffers" } ?? ""
             return "\(statusName(model)) · \(model.title)\(buffers)"
@@ -112,26 +113,11 @@ public struct ModelStatusButton: View {
             popoverHeight = nil
             showingPopover.toggle()
         } label: {
-            HStack(spacing: 6) {
-                if let model = chatModel ?? models.first {
-                    Image(systemName: active ? "circle.fill" : "clock.fill")
-                        .font(.caption)
-                        .foregroundStyle(active ? FritzStatusColor.success : FritzStatusColor.warning)
-                    Text(model.toolbarName)
-                        .lineLimit(1)
-                        .frame(maxWidth: 110)
-                    if models.count > 1 { Text("+\(models.count - 1)") }
-                    Text("·")
-                } else {
-                    Image(systemName: "memorychip")
-                }
-                Text(systemMemory?.toolbarLabel ?? "—")
-            }
-            .font(.callout.monospacedDigit())
-            .fixedSize()
-            .padding(.horizontal, 8)
-            .frame(minHeight: 36)
-            .contentShape(Capsule())
+            toolbarLabel
+                .fixedSize()
+                .padding(.horizontal, 8)
+                .frame(minHeight: 36)
+                .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Model Status")
@@ -164,6 +150,32 @@ public struct ModelStatusButton: View {
                 readings = showingPopover ? MemoryReadings.read(inProcess: inProcess) : nil
                 try? await Task.sleep(for: .seconds(showingPopover ? 1 : 2))
             }
+        }
+    }
+
+    @ViewBuilder private var toolbarLabel: some View {
+        if compactLabel {
+            MemoryUsageGroup(symbol: "memorychip") {
+                Text(systemMemory?.percentage ?? "—")
+            }
+        } else {
+            let active = models.contains { $0.phase == .loaded || $0.phase == .running }
+            HStack(spacing: 6) {
+                if let model = chatModel ?? models.first {
+                    Image(systemName: active ? "circle.fill" : "clock.fill")
+                        .font(.caption)
+                        .foregroundStyle(active ? FritzStatusColor.success : FritzStatusColor.warning)
+                    Text(model.toolbarName)
+                        .lineLimit(1)
+                        .frame(maxWidth: 110)
+                    if models.count > 1 { Text("+\(models.count - 1)") }
+                    Text("·")
+                } else {
+                    Image(systemName: "memorychip")
+                }
+                Text(systemMemory?.toolbarLabel ?? "—")
+            }
+            .font(.callout.monospacedDigit())
         }
     }
 
@@ -238,9 +250,12 @@ public struct ModelStatusButton: View {
 }
 
 private extension LocalModelHardware.MemoryStatus {
+    var percentage: String {
+        freeAndCachedFraction.formatted(.percent.precision(.fractionLength(0)))
+    }
+
     var toolbarLabel: String {
-        let percent = freeAndCachedFraction.formatted(.percent.precision(.fractionLength(0)))
-        return "\(percent) free + cached"
+        "\(percentage) free + cached"
     }
 
     var summary: String {

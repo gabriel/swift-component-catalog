@@ -10,6 +10,27 @@ public extension View {
     }
 }
 
+/// A menu bar symbol followed by one or more compact readings.
+public struct MemoryUsageGroup<Content: View>: View {
+    private let symbol: String
+    private let content: Content
+
+    public init(symbol: String, @ViewBuilder content: () -> Content) {
+        self.symbol = symbol
+        self.content = content()
+    }
+
+    public var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .medium))
+            content
+        }
+        .font(.system(size: 12, weight: .semibold).monospacedDigit())
+        .lineLimit(1)
+    }
+}
+
 public struct MemoryUsageBar: View {
     private let fraction: Double
     private let tint: Color
