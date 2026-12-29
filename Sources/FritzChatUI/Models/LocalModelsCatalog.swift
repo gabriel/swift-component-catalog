@@ -249,8 +249,8 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
                             Text(row.name).fontWeight(.medium).textSelection(.enabled)
                             Text(row.detailMetrics).font(.caption).foregroundStyle(.secondary)
                         }
-                        if let score = row.score {
-                            LocalModelScoreDetails(score: score, compact: compactBenchmarks)
+                        if row.score != nil || (row.isChat && row.comparison.throughput != nil) {
+                            LocalModelScoreDetails(comparison: row.comparison, compact: compactBenchmarks)
                         }
                     }
                     details(id)

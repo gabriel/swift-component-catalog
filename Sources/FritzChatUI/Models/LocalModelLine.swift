@@ -68,7 +68,8 @@ struct LocalModelLine: View {
                     Text(score.label).monospacedDigit().fontWeight(.medium)
                         .accessibilityLabel(score.explanation).help(score.explanation)
                 } else {
-                    Text("—").help("Chat capability scores apply to language models.")
+                    Text("—").foregroundStyle(.secondary)
+                        .accessibilityLabel("No catalog score").help("No published score for this model.")
                 }
             }.frame(width: 54, alignment: .leading)
             if showsEstimatedSpeed {
@@ -337,7 +338,7 @@ struct LocalModelLine: View {
 private extension LocalModelSort.Column {
     var help: String {
         switch self {
-        case .score: "Scores use different benchmarks. Expand a model to see how the score was determined."
+        case .score: "The catalog supplies the base model’s score before quantization. A dash means no score is available."
         case .speed: "Estimated output tokens per second on this Mac after loading. Sort by the midpoint of each range."
         case .popularity: "All-time Hugging Face downloads for the source repository. Variants share one count."
         case .download: "Download size in bytes."
@@ -350,53 +351,37 @@ private extension LocalModelSort.Column {
     }
 }
 
-extension LocalModelComparison.Score {
+extension LocalModelSpecs.CatalogScore {
     var label: String { points.formatted() }
 
     var explanation: String {
-        if let index = artificialAnalysis {
-            return "Artificial Analysis Intelligence Index \(label) · \(index.model) before quantization (\(index.asOf))"
-        }
-        let basis: String
-        if let benchmark {
-            if benchmark.isExact {
-                let source = benchmark.source.measurements.count == 1 ? "result" : "median"
-                return "Score \(label)/100 · Kingy AI \(source) for this file"
-            }
-            let median = benchmark.median.formatted(.number.precision(.fractionLength(0...1)))
-            basis = "Kingy AI median \(median) for other builds of this model"
-        } else if let reference {
-            basis = "Epoch AI ECI \(reference.score.formatted()) for \(reference.model) before quantization (\(reference.asOf))"
-        } else if parametersB != nil {
-            basis = "Size estimate without a matching benchmark"
-        } else {
-            basis = "Neutral starting value of 50 without a known size or benchmark"
-        }
-        let local = checks.map { "\($0)/3 chat checks on this file (30% of score)" } ?? "No local chat checks"
-        return "Estimated score \(points.formatted())/100 · \(basis) · \(local)"
+        "\(source) \(label) · \(configuration) before quantization (\(asOf))"
     }
 }
 
 struct LocalModelScoreDetails: View {
-    let score: LocalModelComparison.Score
+    let comparison: LocalModelComparison
     let compact: Bool
     @State private var showingResults = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
-                if let index = score.artificialAnalysis {
-                    Link(score.explanation, destination: URL(string: "https://artificialanalysis.ai/models")!
-                        .appending(component: index.slug))
+                if let score = comparison.score {
+                    if let url = URL(string: score.sourceURL), url.scheme == "https" {
+                        Link(score.explanation, destination: url)
+                    } else {
+                        Text(score.explanation)
+                    }
                 } else {
-                    Text(score.explanation).foregroundStyle(.secondary)
+                    Text("No published score for this model.").foregroundStyle(.secondary)
                 }
-                if let source = score.benchmark?.source {
+                if let source = comparison.throughput {
                     if compact {
                         Spacer(minLength: 0)
-                        Button("Benchmarks") { showingResults = true }
+                        Button("Throughput") { showingResults = true }
                             .buttonStyle(.link).fixedSize()
-                            .accessibilityLabel("Show benchmark results")
+                            .accessibilityLabel("Show throughput measurements")
                             .popover(isPresented: $showingResults) {
                                 VStack(alignment: .leading, spacing: 8) {
                                     scoreboard(source)
@@ -410,14 +395,17 @@ struct LocalModelScoreDetails: View {
                     }
                 }
             }
-            if !compact, let source = score.benchmark?.source { measurements(source) }
+            if !compact, let source = comparison.throughput { measurements(source) }
         }
         .font(.callout)
     }
 
     private func scoreboard(_ source: LocalModelSpecs.KingyBenchmark) -> some View {
-        Link("Kingy AI Scoreboard", destination: URL(string: "https://kingy.ai/local-ai-scoreboard/")!)
-            .help("Nine tasks run three times each · \(source.edition)")
+        HStack(spacing: 4) {
+            Link("Kingy AI throughput", destination: URL(string: "https://kingy.ai/local-ai-scoreboard/")!)
+                .help("llama.cpp · \(source.edition)")
+            Text(source.fileSHA256 == nil ? "· Other builds" : "· This file").foregroundStyle(.secondary)
+        }
     }
 
     private func measurements(_ source: LocalModelSpecs.KingyBenchmark) -> some View {
@@ -425,7 +413,6 @@ struct LocalModelScoreDetails: View {
             ForEach(source.measurements.indices, id: \.self) { index in
                 let run = source.measurements[index]
                 GridRow {
-                    Text("\(run.score.formatted())/100")
                     Text("\(run.tokensPerSecond.formatted()) tokens/s")
                     Text(run.hardware)
                     Text(run.file).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
