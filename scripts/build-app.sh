@@ -22,6 +22,11 @@ iconutil -c icns "$icons" -o "$resources/AppIcon.icns"
 for bundle in ModelCatalog_ModelCatalog ModelCatalog_ModelCatalogUpdates swiftui-math_SwiftUIMath textual_Textual; do
     ditto "$bin/$bundle.bundle" "$resources/$bundle.bundle"
 done
+test -f "$resources/ModelCatalog_ModelCatalog.bundle/Contents/Resources/catalog-v2.sqlite"
+queries="$resources/ModelCatalog_ModelCatalogUpdates.bundle/Contents/Resources"
+test -f "$queries/v1.sql"
+test -f "$queries/native.sql"
+test -f "$queries/chat-fields.json"
 cp LICENSE "$resources/Licenses/swift-component-catalog.txt"
 cp Packages/Bonsplit/LICENSE "$resources/Licenses/Bonsplit.txt"
 cp .build/checkouts/model-catalog/Epoch-AI.txt "$resources/Licenses/"
