@@ -80,7 +80,8 @@ public struct LocalModelHardware: Sendable {
         return min(UInt64(max(0, occupied)) * pageSize, total)
     }
 
-    /// The toolbar shows system-wide availability, including pageable memory.
+    /// The toolbar counts free and cached pages. The wider available figure
+    /// includes app pages that macOS can compress or move to disk.
     package struct MemoryStatus: Sendable {
         package let totalBytes: UInt64
         package let availableBytes: UInt64
@@ -92,6 +93,7 @@ public struct LocalModelHardware: Sendable {
         package let compressedBytes: UInt64
         package let swapInBytes: UInt64
         package let swapOutBytes: UInt64
+        package var freeAndCachedFraction: Double { Double(freeAndCachedBytes) / Double(totalBytes) }
         package var availableFraction: Double { Double(availableBytes) / Double(totalBytes) }
 
         init(stats: vm_statistics64, pageSize: UInt64, totalBytes: UInt64) {
@@ -119,6 +121,9 @@ public struct LocalModelHardware: Sendable {
         guard let level = kernelValue("kern.memorystatus_vm_pressure_level", UInt32(0)) else { return nil }
         return DispatchSource.MemoryPressureEvent(rawValue: UInt(level))
     }
+
+    /// The same system-wide count shown in Model Status. Excludes pageable app data.
+    public static var freeAndCachedBytes: UInt64? { memoryStatus?.freeAndCachedBytes }
 
     package static var swapUsedBytes: UInt64? { kernelValue("vm.swapusage", xsw_usage())?.xsu_used }
     package static var usableBytes: UInt64? { kernelValue("hw.memsize_usable", UInt64(0)) }
@@ -173,8 +178,11 @@ public struct LocalModelMemory: Decodable, Equatable, Sendable {
     public let microbatchTokens: UInt32?
     public let allocatedTokens: UInt32?
     public let fit: LocalModelFit?
+    /// The measured allocation just before an idle resize of these same weights.
+    public let previousContextTokens: UInt32?
+    public let previousBufferBytes: UInt64?
 
-    /// Usable tokens from rounding up a minimum window, after applying the model limit.
+    /// Usable tokens from rounding up the selected window, after applying the model limit.
     public var extraContextTokens: UInt32 {
         guard let fit, fit.pageable, contextTokens > fit.contextTokens else { return 0 }
         return contextTokens - fit.contextTokens
@@ -197,6 +205,17 @@ public struct LocalModelFit: Decodable, Equatable, Sendable {
     public let quantized: Bool
     public let pageable: Bool
     public let expandedMetal: Bool
+    // Older runtimes omit the requested bounds and the second budget check.
+    public let minimumContextTokens: UInt32?
+    public let targetContextTokens: UInt32?
+    public let checkedAfterLoad: Bool?
+    public let contextSystemLimitBytes: UInt64?
+    public let contextMetalLimitBytes: UInt64?
+
+    package var expandedAfterLoad: Bool {
+        guard pageable, checkedAfterLoad == true, let minimumContextTokens else { return false }
+        return contextTokens > minimumContextTokens
+    }
 }
 
 public struct LocalMemoryFailure: Decodable, Equatable, Sendable {

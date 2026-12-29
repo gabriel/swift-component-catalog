@@ -29,6 +29,56 @@ final class ModelStatusMemoryTests: XCTestCase {
         XCTAssertEqual(memory.compressedBytes, 27 * gib / 4)
     }
 
+    func testToolbarExcludesPageableAppMemoryOnLoadedMac() {
+        let pageSize: UInt64 = 16_384
+        func pages(_ gib: Double) -> UInt32 { UInt32(gib * 65_536) }
+        var stats = vm_statistics64()
+        stats.free_count = pages(0.5)
+        stats.speculative_count = pages(0.25)
+        stats.external_page_count = pages(3.91)
+        stats.internal_page_count = pages(3.5)
+        stats.active_count = pages(4)
+        stats.inactive_count = pages(3.16)
+        stats.wire_count = pages(17)
+        stats.compressor_page_count = pages(7.34)
+        let memory = LocalModelHardware.MemoryStatus(stats: stats, pageSize: pageSize, totalBytes: 32 << 30)
+        XCTAssertEqual(memory.freeAndCachedFraction, 0.13, accuracy: 0.001)
+        XCTAssertEqual(memory.availableFraction, 0.24, accuracy: 0.001)
+        XCTAssertEqual(memory.pageableAppBytes, UInt64(pages(3.5)) * pageSize)
+    }
+
+    func testLargerContextIsSeparateFromAllocatedPadding() throws {
+        let data = Data("""
+        {"weightBytes":13111281664,"contextBytes":931201024,"computeBytes":164279296,"mappedBytes":0,
+         "contextTokens":32768,"allocatedTokens":32768,"quantized":true,"fit":{
+         "systemBytes":14206761984,"systemLimitBytes":18253611008,"metalBytes":13419878400,
+         "metalLimitBytes":19327352832,"transferBytes":0,"contextTokens":32768,"microbatchTokens":128,
+         "quantized":true,"pageable":true,"expandedMetal":false,"checkedAfterLoad":true,
+         "minimumContextTokens":4096,"targetContextTokens":32768,
+         "contextSystemLimitBytes":2319282339,"contextMetalLimitBytes":6972538880}}
+        """.utf8)
+        let memory = try JSONDecoder().decode(LocalModelMemory.self, from: data)
+        let fit = try XCTUnwrap(memory.fit)
+        XCTAssertTrue(fit.expandedAfterLoad)
+        XCTAssertEqual(fit.targetContextTokens, memory.contextTokens)
+        XCTAssertEqual(memory.extraContextTokens, 0)
+        XCTAssertNil(memory.previousContextTokens)
+        XCTAssertEqual(fit.contextSystemLimitBytes, 2_319_282_339)
+        XCTAssertEqual(fit.contextMetalLimitBytes, 6_972_538_880)
+    }
+
+    func testIdleShrinkReportsTheActualChangeWithoutCountingMappedWeightsOrRequiringAFit() throws {
+        let data = Data("""
+        {"weightBytes":1200000000,"mappedBytes":400000000,"contextBytes":120000000,
+         "computeBytes":100000000,"contextTokens":4096,"quantized":true,
+         "previousContextTokens":32768,"previousBufferBytes":2240000000}
+        """.utf8)
+        let memory = try JSONDecoder().decode(LocalModelMemory.self, from: data)
+        XCTAssertEqual(memory.previousContextTokens, 32_768)
+        XCTAssertEqual(try XCTUnwrap(memory.previousBufferBytes) - memory.bufferBytes, 820_000_000)
+        XCTAssertNil(memory.fit)
+    }
+
     func testShortfallUsesTheRejectedBudgetAndNeverInventsAPressureDeficit() throws {
         let fit = """
         {"systemBytes":13300,"systemLimitBytes":12900,"metalBytes":11900,"metalLimitBytes":11840,
@@ -47,6 +97,8 @@ final class ModelStatusMemoryTests: XCTestCase {
          "contextTokens":4700,"allocatedTokens":4864,"quantized":true,"fit":\(fit)}
         """
         let loaded = try JSONDecoder().decode(LocalModelMemory.self, from: Data(memory.utf8))
+        XCTAssertEqual(loaded.fit?.expandedAfterLoad, false)
+        XCTAssertNil(loaded.fit?.targetContextTokens)
         XCTAssertEqual(loaded.extraContextTokens, 36, "The model limit can hide some allocated padding")
     }
 
