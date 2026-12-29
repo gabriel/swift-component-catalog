@@ -53,7 +53,8 @@ jobs:
           version: 2026.8.8
           cache: ${{ runner.environment != 'self-hosted' }}
       - run: mise setup
-      - run: mise build-tests
+      # Limit both Swift builds to two jobs on the shared CI machine.
+      - run: mise run build-tests -- --jobs 2
       - name: Run all tests and render the catalog in both appearances
         id: previews
         if: runner.environment == 'self-hosted'
@@ -73,7 +74,7 @@ jobs:
         run: swift test --skip-build --force-resolved-versions --filter 'LocalModelResultsTests|ModelStatusMemoryTests'
       - name: Stage and inspect Component Catalog
         run: |
-          mise build
+          mise run build -- --jobs 2
           app=dist/ComponentCatalog.app
           codesign --verify --strict --deep "$app"
           test -x "$app/Contents/MacOS/ComponentCatalog"
