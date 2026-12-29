@@ -115,7 +115,7 @@ struct LocalModelResults {
             let archived = model?.belongsInArchive(installed: row.installed == true || row.isRunning) ?? false
             guard archived == archive, row.matches(search), capabilities.isSubset(of: row.capabilities) else { return false }
             if runnable {
-                guard let model, hardware.fit(for: model, quantized: row.quantized) == .likely else { return false }
+                guard let model, hardware.isRunnable(model, isChat: row.isChat, quantized: row.quantized) else { return false }
             }
             if abliterated && model?.isAbliterated != true { return false }
             if archive { return true }

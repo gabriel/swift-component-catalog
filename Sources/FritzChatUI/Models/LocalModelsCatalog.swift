@@ -327,6 +327,10 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
             }
     }
 
+    private var runnableHelp: String {
+        "Meets RAM and Metal requirements and fits the estimated budget. Chat can use a shorter window or 8-bit cache."
+    }
+
     private var modelFilters: some View {
         let active = requiredCapabilities.count + (abliteratedOnly ? 1 : 0)
             + (!showingArchive && downloadFilter != .all ? 1 : 0)
@@ -343,7 +347,7 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
             familyFilter
             ModelPickerFilterButton(title: "Runnable", isSelected: runnableOnly) { runnableOnly.toggle() }
                 .disabled(!allowsDownloadFilters)
-                .help("Meets hardware requirements and fits the estimated memory budget at the reference context")
+                .help(runnableHelp)
             Menu(active == 0 ? "Filters" : "Filters (\(active))") { localFilterOptions }
                 .fixedSize().help("Filter by capabilities, download status and more")
             Spacer(minLength: 0)
@@ -442,7 +446,7 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
             .disabled(!allowsDownloadFilters)
         }
         Toggle("Runnable on This Mac", isOn: $runnableOnly)
-            .help("Meets hardware requirements and fits the estimated memory budget at the reference context")
+            .help(runnableHelp)
             .disabled(!allowsDownloadFilters)
         Toggle("Abliterated", isOn: $abliteratedOnly)
             .disabled(!allowsDownloadFilters)

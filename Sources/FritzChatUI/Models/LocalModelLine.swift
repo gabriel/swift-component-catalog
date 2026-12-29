@@ -264,7 +264,7 @@ struct LocalModelLine: View {
                     .help("The weights alone could use the entire memory budget. \(budget)")
             case .reducedContext:
                 Text("Less context").foregroundStyle(FritzStatusColor.warning)
-                    .help("The reference window would use up the memory budget. Chat can try a shorter window. \(budget)")
+                    .help("The reference window would use up the memory budget. Chat can try a shorter window or 8-bit cache. \(budget)")
             case .likely:
                 if let run = hardware.matchingRun(for: model),
                    let low = run.minimumAvailableGiB, let summary = run.summary {
