@@ -362,7 +362,8 @@ final class LocalModelResultsTests: XCTestCase {
             row("Exact budget", weights: 17 * gib, cache: 2 * gib, cacheTokens: 8_192),
             row("Too large", weights: 17 * gib, cache: 4 * gib, cacheTokens: 8_192, quantizedCache: 3 * gib),
             row("Too little RAM", memory: 48, weights: 17 * gib, cache: 2 * gib),
-            row("Decision", category: .decision, weights: 17 * gib, cache: 2 * gib),
+            // CPU-only decisions have up to 24 GiB even when Metal limits chat to 18 GiB.
+            row("Decision", category: .decision, weights: 17 * gib, cache: 8 * gib),
         ]
         for hardware in [system, metal] {
             for layout in LocalModelLayout.allCases {

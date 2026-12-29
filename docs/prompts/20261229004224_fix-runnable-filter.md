@@ -9,3 +9,9 @@ It hides models that can run with a shorter context or 8-bit cache
 ## Delegated PR monitoring
 
 > Monitor the ready PR on gabriel/swift-component-catalog branch codex/fix-runnable-filter from /Users/local/projects/components-runnable through all automatic checks. Diagnose failures, coordinate with me before editing so I can repin downstream, fix change-related failures, commit, push and recheck any new head. No merges, app launches or local GUI tests. Report the tested SHA, results, run links and blockers. This prompt is logged.
+
+## CI fixture correction
+
+> Component run 52484146458 failed only in testRunnableRequiresRoomForWeightsAndTheSmallestChatCache. The synthetic Decision row is CPU-only so its budget on the Metal-limited fixture is 24 GiB, exceeding the 19 GiB requirement. I propose increasing only the Decision fixture cache to 8 GiB so the 25 GiB reference exceeds both budgets and the test detects any improper chat scaling. Please confirm before I edit and push.
+
+> Please make that Decision fixture correction, append your proposed change and this response to the shared component prompt log, push and monitor again. Send the new SHA when pushed.
