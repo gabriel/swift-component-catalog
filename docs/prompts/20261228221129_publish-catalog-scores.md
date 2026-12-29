@@ -21,3 +21,7 @@
 ### Delegated checks before merging
 
 > Monitor the updated PRs gabriel/model-catalog #18 and gabriel/swift-component-catalog #17 with GitHub CLI until all automatic checks on both updated heads finish. Report each PR as soon as it passes with the exact SHA and run link. Diagnose any failures and coordinate with me before editing. Fix related failures in /Users/local/projects/model-catalog or /Users/local/projects/components-catalog-scores, commit, push and recheck any changed heads. Do not merge, deploy, change runners or launch apps. Clean up your processes.
+
+### Delegated checks for merged dependencies
+
+> Recheck gabriel/swift-component-catalog #17 after pinning the merged catalog. Monitor the new head with GitHub CLI until all PR checks finish. Diagnose failures and coordinate with me before editing. Fix related failures in /Users/local/projects/components-catalog-scores, commit, push and recheck as needed. Do not merge, deploy, change runners or launch apps. Clean up your processes and report the head and run link.
