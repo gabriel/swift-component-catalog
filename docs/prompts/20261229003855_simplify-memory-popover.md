@@ -35,3 +35,15 @@ The attached screenshot shows the idle toolbar popover with memory pressure, RAM
 ## Delegated checks for the GPU reading
 
 > Monitor gabriel/swift-component-catalog #18 through all checks on the new head for the GPU memory row using GitHub CLI. Work in /Users/local/projects/hancho-popover-components. Diagnose failures, coordinate with me before editing, fix related failures, commit, push and recheck updated heads. No merging, deployment, app launches or local GUI tests. Clean up your processes. Report the SHA and checks with run links. This prompt is logged.
+
+## User follow-up
+
+> is there a metric for "memory used but can be released.. like not necessarily cached but can be paged out"
+>
+> and then maybe apps in use memory (memory we could regain by closing apps)
+
+> whatever is best
+
+## Delegated verification of the pageable estimate
+
+> Monitor the new head of gabriel/swift-component-catalog #18 with the pageable memory estimate. Follow all checks through completion. Coordinate before editing, fix any related failures, commit, push and recheck as needed. No merging, deployments, app launches or local GUI tests. Clean up monitoring processes and report the tested SHA and run links. This prompt is logged.

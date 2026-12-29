@@ -61,10 +61,8 @@ struct MemoryReadings {
 
     var explanation: String {
         switch pressure {
-        case .normal where (swap ?? 0) > 0:
-            "macOS can keep some data on disk even when there’s enough RAM for your current apps."
         case .normal:
-            "Your current apps have enough RAM. macOS can reuse cached memory as needed."
+            "Apps are using pageable memory. macOS can compress it or move it to disk if needed."
         case .warning:
             "Memory is running low. Closing apps you aren’t using can free up RAM."
         case .critical:
@@ -105,9 +103,10 @@ struct SystemMemoryDetails: View {
                 let app = ProcessInfo.processInfo.processName
                 MemoryRow("\(app) GPU memory (Metal)", readings?.metal.map(memorySize) ?? "Unavailable")
                     .help("Memory this app allocates for GPU work, including its interface. The CPU and GPU share RAM, so this can overlap with model buffers.")
-            } else if let memory {
-                MemoryRow("RAM in use", memorySize(memory.totalBytes - memory.freeAndCachedBytes))
-                    .help("Memory used across your Mac, excluding free and cached RAM.")
+            }
+            if let memory {
+                MemoryRow("Pageable app memory", "≈ \(memorySize(memory.pageableAppBytes))")
+                    .help("Estimated app memory that macOS can compress or move to disk. Apps may still need it, so quitting them may free a different amount.")
             }
             if let swap = readings?.swap {
                 MemoryRow("Swap on disk", swap == 0 ? "None" : memorySize(swap))

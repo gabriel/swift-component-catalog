@@ -13,8 +13,9 @@ final class ModelStatusMemoryTests: XCTestCase {
 
     func testDetailsExplainCurrentPressureIndependentlyOfSwap() {
         let swap: UInt64 = 2 << 30
-        XCTAssertTrue(MemoryReadings(pressure: .normal, swap: swap).explanation.contains("disk"))
-        XCTAssertTrue(MemoryReadings(pressure: .normal, swap: 0).explanation.contains("cached"))
+        let normal = MemoryReadings(pressure: .normal, swap: swap).explanation
+        XCTAssertTrue(normal.contains("pageable"))
+        XCTAssertEqual(normal, MemoryReadings(pressure: .normal, swap: 0).explanation)
         XCTAssertTrue(MemoryReadings(pressure: .warning, swap: 0).explanation.contains("low"))
         XCTAssertTrue(MemoryReadings(pressure: .critical, swap: nil).explanation.contains("critically"))
         XCTAssertTrue(MemoryReadings(pressure: nil, swap: swap).explanation.contains("couldn’t report"))
