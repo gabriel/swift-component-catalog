@@ -26,7 +26,7 @@ The examples use synthetic conversations, an in-memory model store and simulated
 
 Local Models opens with the highest **Score** first. Both apps and websites use the value and attribution in the [signed model catalog](https://github.com/gabriel/model-catalog/blob/main/docs/catalog.md#scores-and-benchmarks). The catalog currently uses the Artificial Analysis Intelligence Index for the base model before quantization. Missing results show a dash and sort last in either direction. Expand a row for the source and separate [Kingy AI throughput](https://kingy.ai/local-ai-scoreboard/) measurements. Choose **For This Mac** to prioritize hardware fit and verified chat.
 
-**May fit** means closing other apps could make room for the model. **Low memory** means the weights would exhaust this Mac’s maximum model budget or there is no budget left after reserves. **Runnable** and picks still require the reference window to fit the current budget.
+**May fit** means closing other apps could make room for the model. **Low memory** means the weights would exhaust this Mac’s maximum model budget or there is no budget left after reserves. **Runnable** includes chat models estimated to fit with a shorter window (down to 4,096 tokens or the model limit) or 8-bit cache. **Likely fits** and automatic picks still use the reference window.
 
 Hosts can enable **Est. tokens/s** with `showsEstimatedSpeed` and supply an `estimatedTokensPerSecond` range on each row. Both layouts show the midpoint under **Est. t/s** and sort fastest first. Hover to see the range. Click again for slowest first. Missing estimates appear as a dash and sort last in either direction.
 

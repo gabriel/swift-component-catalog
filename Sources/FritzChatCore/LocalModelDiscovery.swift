@@ -17,6 +17,26 @@ package extension LocalModelHardware {
         case needsMetal, belowRecommendation, insufficientMemory, mayFit, reducedContext, likely
     }
 
+    /// Runnable asks whether automatic chat can start. Keep the reference
+    /// window for the fit label and recommendations, even when chat can adapt.
+    func isRunnable(_ model: any LocalModelMetadata, isChat: Bool, quantized: Bool) -> Bool {
+        switch fit(for: model, quantized: quantized) {
+        case .likely:
+            return true
+        case .reducedContext:
+            guard isChat, let cache = model.kvCacheEstimate, cache.tokens > 0 else { return false }
+            // Match ChatWindow.initial in fritz-gguf. Only the cache scales
+            // with the window. The loader measures actual buffers at startup.
+            let minimum = min(4_096, model.context?.windowTokens ?? cache.tokens)
+            let bytes = min(cache.standardBytes, cache.quantizedBytes ?? cache.standardBytes)
+            let cacheBytes = (Double(bytes) * Double(minimum) / Double(cache.tokens)).rounded(.up)
+            let budget = memoryBudget(requiresMetal: model.requiresMetal)
+            return Double(model.residentWeightBytes) + cacheBytes < Double(budget)
+        case .needsMetal, .belowRecommendation, .insufficientMemory, .mayFit:
+            return false
+        }
+    }
+
     func fit(for model: any LocalModelMetadata, quantized: Bool = false) -> Fit {
         if model.requiresMetal && !metalAvailable { return .needsMetal }
         if memoryGB < model.memoryGB { return .belowRecommendation }
