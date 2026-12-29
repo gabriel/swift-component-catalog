@@ -3,7 +3,8 @@ import SwiftUI
 
 enum LocalModelOutlineRow {
     case heading(LocalModelResults.Group.ID, String, Int)
-    case model(LocalModelRow)
+    case variants(LocalModelResults.Variants, expanded: Bool)
+    case model(LocalModelRow, shared: Set<LocalModelSort.Column>, pick: Bool)
     case details(String)
 }
 
@@ -63,6 +64,8 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
         private var environment = EnvironmentValues()
         private var roots: [Item] = []
         private var models: [String: Item] = [:]
+        private var variantItems: [Item] = []
+        private var expandedGroups: Set<LocalModelRow.VariantKey> = []
         private var expanded: Item?
         private var updating = false
 
@@ -79,6 +82,7 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
             // progress updates. Only a different set or order needs a reload.
             let rebuilding = !rootsMatch(parent.groups)
             if rebuilding {
+                variantItems.removeAll(keepingCapacity: true)
                 models.removeAll(keepingCapacity: true)
                 roots = parent.groups.flatMap { items(for: $0) }
                 expanded = nil
@@ -87,9 +91,6 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
                 outline.usesAlternatingRowBackgroundColors = !roots.isEmpty && !showsTree
                 outline.reloadData()
             } else {
-                for group in parent.groups {
-                    for row in group.rows { models[row.id]?.row = .model(row) }
-                }
                 outline.enumerateAvailableRowViews { view, index in
                     guard index >= 0, index < outline.numberOfRows, let item = outline.item(atRow: index) as? Item,
                           let cell = view.view(atColumn: 0) as? HostedCell else { return }
@@ -100,6 +101,15 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
             // Restore parent branches before their children after filtering or sorting.
             restoreDisclosure(roots, groups: parent.groups, in: outline, rebuilding: rebuilding)
             let selected = parent.selection.flatMap { models[$0] }
+            // Shuffle and a filter change can select a file inside a closed group.
+            for item in variantItems {
+                guard let key = item.variantKey, outline.row(forItem: item) >= 0 else { continue }
+                if let selected, item.children.contains(where: { $0 === selected }) { expandedGroups.insert(key) }
+                if expandedGroups.contains(key), !outline.isItemExpanded(item) {
+                    outline.expandItem(item)
+                    refreshGroup(item, expanded: true, in: outline)
+                }
+            }
             let visible = selected.flatMap { outline.row(forItem: $0) >= 0 ? $0 : nil }
             applySelection(visible, in: outline, previousHeight: previousHeight)
         }
@@ -107,10 +117,21 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
         private func items(for group: LocalModelResults.Group) -> [Item] {
             let children: [Item]
             if group.versions.isEmpty {
-                children = group.rows.map { row in
-                    let model = Item(.model(row), children: [Item(.details(row.id))])
+                func model(_ row: LocalModelRow, shared: Set<LocalModelSort.Column> = [], pick: Bool = false) -> Item {
+                    let model = Item(.model(row, shared: shared, pick: pick), children: [Item(.details(row.id))])
                     models[row.id] = model
                     return model
+                }
+                children = group.listings.map { listing in
+                    switch listing {
+                    case .single(let row): return model(row)
+                    case .variants(let group):
+                        let shared = group.sharedColumns
+                        let files = group.rows.map { model($0, shared: shared, pick: group.pickID == $0.id) }
+                        let item = Item(.variants(group, expanded: expandedGroups.contains(group.key)), children: files)
+                        variantItems.append(item)
+                        return item
+                    }
                 }
             } else {
                 children = group.versions.flatMap { items(for: $0) }
@@ -167,7 +188,7 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
                 outline.layoutSubtreeIfNeeded()
                 let row = outline.selectedRow
                 var rect = outline.rect(ofRow: row).union(outline.rect(ofRow: row + 1))
-                if let heading = outline.parent(forItem: selected) as? Item, heading.branchID == nil {
+                if let heading = outline.parent(forItem: selected) as? Item, heading.isHeading, heading.branchID == nil {
                     let height = outline.rect(ofRow: outline.row(forItem: heading)).height
                     rect.origin.y -= height
                     rect.size.height += height
@@ -179,7 +200,7 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
 
         private func rootsMatch(_ groups: [LocalModelResults.Group]) -> Bool {
             if groups.count == 1, let group = groups.first, group.title == nil {
-                return roots.elementsEqual(group.rows) { $0.modelID == $1.id }
+                return updateListings(roots, group.listings)
             }
             return headingsMatch(roots, groups)
         }
@@ -188,7 +209,27 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
             items.elementsEqual(groups) { item, group in
                 guard case let .heading(id, title, _) = item.row, id == group.id, title == group.title else { return false }
                 if !group.versions.isEmpty { return headingsMatch(item.children, group.versions) }
-                return item.children.elementsEqual(group.rows) { $0.modelID == $1.id }
+                return updateListings(item.children, group.listings)
+            }
+        }
+
+        // Keep the hosted detail alive while measurements and transfers update.
+        private func updateListings(_ items: [Item], _ listings: [LocalModelResults.Listing]) -> Bool {
+            items.elementsEqual(listings) { item, listing in
+                switch listing {
+                case .single(let row):
+                    guard item.modelID == row.id else { return false }
+                    item.row = .model(row, shared: [], pick: false)
+                case .variants(let group):
+                    guard item.variantKey == group.key,
+                          item.children.elementsEqual(group.rows, by: { $0.modelID == $1.id }) else { return false }
+                    item.row = .variants(group, expanded: expandedGroups.contains(group.key))
+                    let shared = group.sharedColumns
+                    for (child, row) in zip(item.children, group.rows) {
+                        child.row = .model(row, shared: shared, pick: group.pickID == row.id)
+                    }
+                }
+                return true
             }
         }
 
@@ -236,7 +277,7 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
 
         func outlineView(_ outlineView: NSOutlineView, typeSelectStringFor tableColumn: NSTableColumn?,
                          item: Any) -> String? {
-            guard let item = item as? Item, case .model(let row) = item.row else { return nil }
+            guard let item = item as? Item, case .model(let row, _, _) = item.row else { return nil }
             return row.name
         }
 
@@ -249,16 +290,33 @@ struct LocalModelOutline<Content: View>: NSViewRepresentable {
 
         func outlineViewItemDidExpand(_ notification: Notification) {
             guard !updating, let item = notification.userInfo?["NSObject"] as? Item else { return }
-            if let id = item.branchID {
+            if let key = item.variantKey {
+                expandedGroups.insert(key)
+                refreshGroup(item, expanded: true, in: notification.object as? NSOutlineView)
+            } else if let id = item.branchID {
                 parent.setCollapsed(id, false)
             } else if let id = item.modelID, parent.selection != id {
                 parent.selection = id
             }
         }
 
+        private func refreshGroup(_ item: Item, expanded: Bool, in outline: NSOutlineView?) {
+            guard case .variants(let group, _) = item.row, let outline else { return }
+            item.row = .variants(group, expanded: expanded)
+            let index = outline.row(forItem: item)
+            if index >= 0, let cell = outline.view(atColumn: 0, row: index, makeIfNecessary: false) as? HostedCell {
+                cell.update(parent.content(item.row), environment: environment)
+            }
+        }
+
         func outlineViewItemDidCollapse(_ notification: Notification) {
             guard !updating, let item = notification.userInfo?["NSObject"] as? Item else { return }
-            if let id = item.branchID {
+            if let key = item.variantKey {
+                guard let outline = notification.object as? ModelOutlineView, !outline.collapsingFamily else { return }
+                expandedGroups.remove(key)
+                if let selected = parent.selection, item.containsModel(selected) { parent.selection = nil }
+                refreshGroup(item, expanded: false, in: outline)
+            } else if let id = item.branchID {
                 // A parent's collapse can also notify us about its hidden children.
                 if case .version = id, let outline = notification.object as? ModelOutlineView,
                    outline.collapsingFamily { return }
@@ -355,13 +413,18 @@ private final class Item: NSObject {
     }
 
     func containsModel(_ id: String) -> Bool {
-        children.contains { $0.modelID == id || ($0.isHeading && $0.containsModel(id)) }
+        children.contains { $0.modelID == id || ($0.allowsDisclosure && $0.containsModel(id)) }
     }
 
-    var allowsDisclosure: Bool { modelID != nil || branchID != nil }
+    var variantKey: LocalModelRow.VariantKey? {
+        if case .variants(let group, _) = row { return group.key }
+        return nil
+    }
+
+    var allowsDisclosure: Bool { modelID != nil || branchID != nil || variantKey != nil }
 
     var modelID: String? {
-        if case .model(let model) = row { return model.id }
+        if case .model(let model, _, _) = row { return model.id }
         return nil
     }
 }
@@ -375,7 +438,10 @@ private final class ModelOutlineView: NSOutlineView {
     override func layout() {
         super.layout()
         guard let scroll = enclosingScrollView, numberOfRows > 0 else { return }
-        guard let first = (0..<numberOfRows).first(where: { (item(atRow: $0) as? Item)?.modelID != nil }) else { return }
+        guard let first = (0..<numberOfRows).first(where: {
+            guard let item = item(atRow: $0) as? Item else { return false }
+            return item.variantKey != nil || item.modelID != nil
+        }) else { return }
         let frame = convert(frameOfCell(atColumn: 0, row: first), to: scroll)
         guard frame.width > 0, frame.maxX <= scroll.bounds.width else { return }
         let left = frame.minX
@@ -395,7 +461,7 @@ private final class ModelOutlineView: NSOutlineView {
     override func collapseItem(_ item: Any?, collapseChildren: Bool) {
         // Close the selected detail before hiding it. Recursively collapsing
         // the family would also discard the user's individual version choices.
-        if let branch = item as? Item, branch.branchID != nil, selectedRow >= 0,
+        if let branch = item as? Item, (branch.branchID != nil || branch.variantKey != nil), selectedRow >= 0,
            let selected = self.item(atRow: selectedRow) as? Item,
            let id = selected.modelID, branch.containsModel(id) {
             deselectAll(nil)
@@ -405,6 +471,15 @@ private final class ModelOutlineView: NSOutlineView {
         if case .family = (item as? Item)?.branchID { collapsingFamily = true }
         defer { collapsingFamily = previous }
         super.collapseItem(item, collapseChildren: collapseChildren)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        let index = row(at: point)
+        guard index >= 0, let group = item(atRow: index) as? Item, group.variantKey != nil,
+              frameOfCell(atColumn: 0, row: index).contains(point) else { return super.mouseDown(with: event) }
+        if isItemExpanded(group) { collapseItem(group) }
+        else { expandItem(group) }
     }
 
     override func cancelOperation(_ sender: Any?) {

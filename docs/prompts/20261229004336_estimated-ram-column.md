@@ -25,3 +25,7 @@ The attached screenshot shows Hancho’s Local Models list with This Mac and Dow
 ## Delegated checks before merging
 
 > Monitor gabriel/swift-component-catalog PR #20 after the merge-request update. Use GitHub CLI and work only in /Users/local/projects/components-estimated-ram. Verify all checks on the new head through completion. Investigate failures, coordinate before edits, fix related failures and push and recheck if needed. Do not merge, change runners, deploy or launch apps locally. Clean up any processes and report the verified SHA and run link.
+
+### Grouped variants integration
+
+> Recheck gabriel/swift-component-catalog #20 on the new head after resolving grouped variant conflicts. Monitor all checks to completion with the same scope, failure handling and cleanup. Report the verified head and run link.
