@@ -50,7 +50,8 @@ public struct LocalModelStatus: Identifiable, Sendable {
 }
 
 public struct ModelStatusButton: View {
-    @State private var showingDetails = false
+    @State private var showingPopover = false
+    @State private var expanded = false
     let models: [LocalModelStatus]
     let chatModel: LocalModelStatus?
     let modelWeights: UInt64?
@@ -105,7 +106,8 @@ public struct ModelStatusButton: View {
         let summary = models.isEmpty ? "No local model running" : status
 
         Button {
-            showingDetails.toggle()
+            expanded = false
+            showingPopover.toggle()
         } label: {
             HStack(spacing: 6) {
                 if let model = chatModel ?? models.first {
@@ -132,7 +134,7 @@ public struct ModelStatusButton: View {
         .accessibilityLabel("Model Status")
         .accessibilityValue("\(summary), \(spokenMemory)")
         .help("\(summary)\n\(spokenMemory)")
-        .popover(isPresented: $showingDetails, arrowEdge: .bottom) {
+        .popover(isPresented: $showingPopover, arrowEdge: .bottom) {
             ViewThatFits(in: .vertical) {
                 details(summary: summary, weights: weights).fixedSize(horizontal: false, vertical: true)
                 ScrollView { details(summary: summary, weights: weights) }
@@ -141,34 +143,33 @@ public struct ModelStatusButton: View {
             .frame(maxHeight: 570, alignment: .top)
             .monospacedDigit()
         }
-        .task(id: showingDetails) {
+        .task(id: showingPopover) {
             var previous: LocalModelHardware.MemoryStatus?
             while !Task.isCancelled {
                 let memory = LocalModelHardware.memoryStatus
                 systemMemory = memory
-                if showingDetails {
+                if showingPopover {
                     readings = MemoryReadings(memory: memory, previous: previous, inProcess: inProcess)
                     previous = memory
                 } else {
                     readings = nil
                 }
-                try? await Task.sleep(for: .seconds(showingDetails ? 1 : 2))
+                try? await Task.sleep(for: .seconds(showingPopover ? 1 : 2))
             }
         }
     }
 
     private func details(summary: String, weights: String?) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            LabeledContent("Memory pressure") { PressureLabel(pressure: readings?.pressure) }
-                .fontWeight(.medium)
-            if let attempt {
-                AttemptDetails(attempt: attempt, showName: chatModel?.name != attempt.modelName)
-            }
+            PressureRow(title: "Memory pressure", pressure: readings?.pressure).font(.headline)
+            let total = systemMemory?.totalBytes ?? ProcessInfo.processInfo.physicalMemory
+            let free = systemMemory.map { memorySize($0.freeAndCachedBytes) } ?? "—"
+            MemoryRow("Free or cached", "\(free) of \(memorySize(total))")
+                .help("The toolbar shows the share of RAM that’s unused or can be reclaimed from caches.")
             Divider()
-            if models.isEmpty { Text(summary).font(.headline) }
             ForEach(models) { model in
                 Button {
-                    showingDetails = false
+                    showingPopover = false
                     selectModel(model)
                 } label: {
                     HStack {
@@ -182,20 +183,50 @@ public struct ModelStatusButton: View {
                 .buttonStyle(.plain)
                 .accessibilityHint("Opens Model Status")
                 if let memory = model.memory {
-                    ModelMemoryDetails(memory: memory, usage: model.lastUsage)
+                    ModelMemorySummary(memory: memory, usage: model.lastUsage)
                 }
             }
             if let weights {
                 let label = models.contains { $0.memory != nil } ? "Other weights (est.)" : "Model weights (est.)"
                 MemoryRow(label, weights)
             }
-            if !models.isEmpty { Divider() }
-            SystemMemoryDetails(memory: systemMemory, readings: readings)
+            if let attempt {
+                AttemptSummary(attempt: attempt, showName: chatModel?.name != attempt.modelName)
+            }
+            HStack {
+                if models.isEmpty { Text(summary).foregroundStyle(.secondary) }
+                Spacer()
+                Button {
+                    expanded.toggle()
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(expanded ? "Hide details" : "Show details")
+                        Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                            .font(.caption.bold()).accessibilityHidden(true)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.link)
+                .accessibilityIdentifier("memory-details")
+            }
+            if expanded {
+                if let attempt { AttemptDetails(attempt: attempt) }
+                ForEach(models) { model in
+                    if let memory = model.memory {
+                        Divider()
+                        Text(models.count > 1 ? statusName(model) : "Model memory").font(.headline)
+                        ModelMemoryDetails(memory: memory, usage: model.lastUsage)
+                    }
+                }
+                Divider()
+                Text("System memory").font(.headline)
+                SystemMemoryDetails(memory: systemMemory, readings: readings)
+            }
             if !shortcuts.isEmpty {
                 VStack(spacing: 8) {
                     ForEach(shortcuts, id: \.systemImage) { item in
                         FritzButton(isPrimary: shortcuts.count == 1) {
-                            showingDetails = false
+                            showingPopover = false
                             item.action()
                         } label: {
                             Label(item.title, systemImage: item.systemImage)

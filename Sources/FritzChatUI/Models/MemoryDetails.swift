@@ -62,16 +62,22 @@ struct MemoryReadings {
     }
 }
 
-struct PressureLabel: View {
+struct PressureRow: View {
+    let title: LocalizedStringKey
     let pressure: DispatchSource.MemoryPressureEvent?
 
     var body: some View {
-        switch pressure {
-        case .normal: Text("Normal").foregroundStyle(FritzStatusColor.success)
-        case .warning: Text("Warning").foregroundStyle(FritzStatusColor.warning)
-        case .critical: Text("Critical").foregroundStyle(FritzStatusColor.failure)
-        default: Text("Unavailable").foregroundStyle(.secondary)
+        HStack {
+            Text(title)
+            Spacer()
+            switch pressure {
+            case .normal: Text("Normal").foregroundStyle(FritzStatusColor.success)
+            case .warning: Text("Warning").foregroundStyle(FritzStatusColor.warning)
+            case .critical: Text("Critical").foregroundStyle(FritzStatusColor.failure)
+            default: Text("Unavailable").foregroundStyle(.secondary)
+            }
         }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -82,28 +88,23 @@ struct SystemMemoryDetails: View {
     var body: some View {
         VStack(spacing: 6) {
             if let memory {
-                MemoryRow("Free + cached / installed", "\(memorySize(memory.freeAndCachedBytes)) / \(memorySize(memory.totalBytes))")
-                    .help("Unused, file-backed and purgeable pages. This is the share shown in the toolbar.")
-                Group {
-                    MemoryRow("Pageable app memory", memorySize(memory.pageableAppBytes))
-                        .help("In use by apps. macOS can compress these pages or move them to disk.")
-                    let available = memory.availableFraction.formatted(.percent.precision(.fractionLength(0)))
-                    MemoryRow("Including pageable", "\(memorySize(memory.availableBytes)) · \(available)")
-                        .help("Free and cached memory plus pageable app memory. Using it all can cause swapping.")
-                    MemoryRow("Host estimate", memorySize(memory.hostEstimateBytes))
-                        .help("Starting point for the ordinary load budget, before reserves. Excludes wired, compressed and nonpurgeable app pages.")
-                    MemoryRow("Unused / VM usable", "\(memorySize(memory.unusedBytes)) / \(readings?.usable.map(memorySize) ?? "—")")
-                        .help("Unused pages exclude speculative file reads. VM usable excludes RAM reserved by the system.")
-                    MemoryRow("Wired / compressed", "\(memorySize(memory.wiredBytes)) / \(memorySize(memory.compressedBytes))")
-                    if let swap = readings?.swap {
-                        MemoryRow("Swap used", memorySize(swap))
-                        MemoryRow("Recent swap in / out", readings?.traffic ?? "—")
-                            .help("System-wide data moved since the previous reading, about one second ago.")
-                    }
+                MemoryRow("Pageable app memory", memorySize(memory.pageableAppBytes))
+                    .help("In use by apps. macOS can compress these pages or move them to disk.")
+                let available = memory.availableFraction.formatted(.percent.precision(.fractionLength(0)))
+                MemoryRow("Including pageable", "\(memorySize(memory.availableBytes)) · \(available)")
+                    .help("Free and cached memory plus pageable app memory. Using it all can cause swapping.")
+                MemoryRow("Host estimate", memorySize(memory.hostEstimateBytes))
+                    .help("Starting point for the ordinary load budget, before reserves. Excludes wired, compressed and nonpurgeable app pages.")
+                MemoryRow("Unused / VM usable", "\(memorySize(memory.unusedBytes)) / \(readings?.usable.map(memorySize) ?? "—")")
+                    .help("Unused pages exclude speculative file reads. VM usable excludes RAM reserved by the system.")
+                MemoryRow("Wired / compressed", "\(memorySize(memory.wiredBytes)) / \(memorySize(memory.compressedBytes))")
+                if let swap = readings?.swap {
+                    MemoryRow("Swap used", memorySize(swap))
+                    MemoryRow("Recent swap in / out", readings?.traffic ?? "—")
+                        .help("System-wide data moved since the previous reading, about one second ago.")
                 }
-                .foregroundStyle(.secondary)
             } else {
-                MemoryRow("Free + cached / installed", "— / \(memorySize(ProcessInfo.processInfo.physicalMemory))")
+                Text("System readings unavailable").foregroundStyle(.secondary)
             }
             if let metal = readings?.metal {
                 MemoryRow("Metal / recommended", metal)
@@ -113,7 +114,7 @@ struct SystemMemoryDetails: View {
     }
 }
 
-struct AttemptDetails: View {
+struct AttemptSummary: View {
     let attempt: ModelMemoryAttempt
     let showName: Bool
 
@@ -123,18 +124,16 @@ struct AttemptDetails: View {
             MemoryRow("\(title) · \(attempt.started.formatted(date: .omitted, time: .standard))", attempt.outcome ?? "In progress")
                 .fontWeight(.medium)
             if showName { Text(attempt.modelName).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-            LabeledContent("Peak pressure") { PressureLabel(pressure: attempt.peakPressure) }
-                .help("Highest memory pressure observed during this attempt.")
-            if let failure = attempt.failure, failure.reason != .pressure, let fit = failure.fit {
+            if attempt.peakPressure != .normal {
+                PeakPressureRow(attempt: attempt)
+            }
+            if let failure = attempt.failure {
                 if let bytes = failure.systemShortfallBytes { shortfall("Unified memory", bytes) }
                 if let bytes = failure.metalShortfallBytes { shortfall("Metal", bytes) }
                 if failure.systemShortfallBytes != nil, failure.metalShortfallBytes != nil {
                     Text("The shortfalls overlap. Metal uses unified memory.")
                         .font(.callout).foregroundStyle(.secondary)
                 }
-                MemoryRow("Requested context", "\(fit.contextTokens.formatted()) tokens")
-                MemoryRow("Microbatch / KV cache", "\(fit.microbatchTokens.formatted()) / \(cacheName(fit.quantized))")
-                FitDetails(fit: fit)
             }
         }
     }
@@ -143,6 +142,30 @@ struct AttemptDetails: View {
         let mib = 1 + ((bytes - 1) >> 20)
         return MemoryRow("\(resource) shortfall", "\(mib.formatted()) MiB")
             .foregroundStyle(FritzStatusColor.failure).fontWeight(.medium)
+    }
+}
+
+private struct PeakPressureRow: View {
+    let attempt: ModelMemoryAttempt
+
+    var body: some View {
+        PressureRow(title: "Peak pressure", pressure: attempt.peakPressure)
+            .help("Highest memory pressure observed during this attempt.")
+    }
+}
+
+struct AttemptDetails: View {
+    let attempt: ModelMemoryAttempt
+
+    var body: some View {
+        if attempt.peakPressure == .normal {
+            PeakPressureRow(attempt: attempt)
+        }
+        if let failure = attempt.failure, failure.reason != .pressure, let fit = failure.fit {
+            MemoryRow("Requested context", "\(fit.contextTokens.formatted()) tokens")
+            MemoryRow("Microbatch / KV cache", "\(fit.microbatchTokens.formatted()) / \(cacheName(fit.quantized))")
+            FitDetails(fit: fit)
+        }
     }
 }
 
@@ -189,7 +212,7 @@ private struct FitDetails: View {
     }
 }
 
-struct ModelMemoryDetails: View {
+struct ModelMemorySummary: View {
     let memory: LocalModelMemory
     let usage: LocalModelUsage?
 
@@ -198,6 +221,23 @@ struct ModelMemoryDetails: View {
             MemoryRow("Model buffers", memorySize(memory.bufferBytes))
                 .fontWeight(.medium)
                 .help("Allocated weights, context and compute buffers. Excludes weights read on demand.")
+            if let usage {
+                let used = usage.inputTokens + usage.outputTokens
+                MemoryRow("Context used", "\(used.formatted()) of \(memory.contextTokens.formatted()) tokens")
+                    .help("Input and output from the last completed model call, including cached input.")
+            } else {
+                MemoryRow("Context window", "\(memory.contextTokens.formatted()) tokens")
+            }
+        }
+    }
+}
+
+struct ModelMemoryDetails: View {
+    let memory: LocalModelMemory
+    let usage: LocalModelUsage?
+
+    var body: some View {
+        VStack(spacing: 6) {
             Group {
                 MemoryRow("Model weights", memorySize(memory.weightBytes))
                 MemoryRow("KV cache & state", memorySize(memory.contextBytes))
@@ -215,8 +255,6 @@ struct ModelMemoryDetails: View {
                 let used = usage.inputTokens + usage.outputTokens
                 let capacity = UInt64(memory.contextTokens)
                 let remaining = capacity - min(used, capacity)
-                MemoryRow("Context used", "\(used.formatted()) / \(capacity.formatted()) tokens").fontWeight(.medium)
-                    .help("Input and output from the last completed model call, including cached input.")
                 MemoryRow("Input / output", "\(usage.inputTokens.formatted()) / \(usage.outputTokens.formatted()) tokens")
                 let reused = usage.cachedInputTokens
                 let fraction = usage.inputTokens > 0 ? Double(reused) / Double(usage.inputTokens) : 0
@@ -225,8 +263,6 @@ struct ModelMemoryDetails: View {
                     .help("Prompt tokens reused from the previous call. These are part of the input count.")
                 MemoryRow("Context remaining", "\(remaining.formatted()) tokens")
                     .help("Window minus the last input and output. The next message also needs room for a reply.")
-            } else {
-                MemoryRow("Context window", "\(memory.contextTokens.formatted()) tokens").fontWeight(.medium)
             }
             if let allocated = memory.allocatedTokens, allocated != memory.contextTokens {
                 MemoryRow("Allocated context", "\(allocated.formatted()) tokens")
