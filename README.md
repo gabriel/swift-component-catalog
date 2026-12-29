@@ -24,7 +24,7 @@ The examples use synthetic conversations, an in-memory model store and simulated
 
 ## Compare local models
 
-Local Models opens with the highest **Score** first. Expand a row to compare the tested files, hardware, quality and speed. Exact GGUF matches use the median quality from [Kingy AI’s Local AI Scoreboard](https://kingy.ai/local-ai-scoreboard/). Expanded rows identify estimates based on other builds of the same release, the upstream [Epoch AI ECI](https://epoch.ai/eci), size or a neutral starting value. For estimates, recorded chat checks on this file contribute 30% when present. Throughput stays separate. Choose **For This Mac** to prioritize hardware fit and verified chat.
+Local Models opens with the highest **Score** first. Both apps and websites use the value and attribution in the [signed model catalog](https://github.com/gabriel/model-catalog/blob/main/docs/catalog.md#scores-and-benchmarks). The catalog currently uses the Artificial Analysis Intelligence Index for the base model before quantization. Missing results show a dash and sort last in either direction. Expand a row for the source and separate [Kingy AI throughput](https://kingy.ai/local-ai-scoreboard/) measurements. Choose **For This Mac** to prioritize hardware fit and verified chat.
 
 **May fit** means closing other apps could make room for the model. **Low memory** means the weights would exhaust this Mac’s maximum model budget or there is no budget left after reserves. **Runnable** and picks still require the reference window to fit the current budget.
 

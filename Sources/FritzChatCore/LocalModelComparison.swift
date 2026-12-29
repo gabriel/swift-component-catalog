@@ -8,7 +8,8 @@ public struct LocalModelComparison: Sendable {
     public let parametersB: Double?
     public let activeParametersB: Double?
     public let quantization: Quantization?
-    public let score: Score
+    public let score: LocalModelSpecs.CatalogScore?
+    public let throughput: LocalModelSpecs.KingyBenchmark?
 
     public struct Quantization: Sendable, Equatable {
         public let format: String
@@ -38,79 +39,20 @@ public struct LocalModelComparison: Sendable {
         }
     }
 
-    /// Each configuration covers nine jobs, repeated three times. Throughput
-    /// describes that configuration and never participates in the ranking.
-    public struct Benchmark: Sendable {
-        public let source: LocalModelSpecs.KingyBenchmark
-        public let isExact: Bool
-        public let median: Double
-
-        fileprivate init?(_ data: LocalModelSpecs.KingyBenchmark?, sha256: String?) {
-            guard let data, data.edition.hasPrefix("v2-js0.3-"),
-                  !data.measurements.isEmpty,
-                  data.measurements.allSatisfy({ (0...100).contains($0.score) }) else { return nil }
-            if let digest = data.fileSHA256 {
-                // Discard stale file evidence. A different build must be an
-                // explicit comparison in the catalog, never a failed match.
-                guard digest.count == 64, digest.allSatisfy(\.isHexDigit), digest == sha256 else { return nil }
-            }
-            source = data
-            isExact = data.fileSHA256 != nil
-            let scores = data.measurements.map(\.score).sorted()
-            median = (scores[(scores.count - 1) / 2] + scores[scores.count / 2]) / 2
+    /// Show only measurements for this file or explicitly matched comparison builds.
+    private static func throughput(_ data: LocalModelSpecs.KingyBenchmark?,
+                                   sha256: String?) -> LocalModelSpecs.KingyBenchmark? {
+        guard let data, data.edition.hasPrefix("v2-js0.3-"),
+              !data.measurements.isEmpty,
+              data.measurements.allSatisfy({ $0.tokensPerSecond > 0 }) else { return nil }
+        if let digest = data.fileSHA256 {
+            guard digest.count == 64, digest.allSatisfy(\.isHexDigit), digest == sha256 else { return nil }
         }
-    }
-
-    public struct Score: Sendable {
-        public let points: Double
-        public let benchmark: Benchmark?
-        public let artificialAnalysis: LocalModelSpecs.IntelligenceIndex?
-        public let reference: LocalModelSpecs.BaseECI?
-        public let checks: Int?
-        public let parametersB: Double?
-        public var isEstimate: Bool { artificialAnalysis != nil || benchmark?.isExact != true }
-
-        fileprivate init(specs: LocalModelSpecs?, sha256: String?, checks: Int?, parametersB: Double?) {
-            benchmark = Benchmark(specs?.kingy, sha256: sha256)
-            reference = specs?.baseECI
-            self.checks = checks
-            self.parametersB = parametersB
-
-            // An upstream index is common to all builds of that release.
-            // Keep local measurements visible without blending their scales.
-            if let index = specs?.artificialAnalysis, (0...100).contains(index.score) {
-                artificialAnalysis = index
-                points = index.score
-                return
-            }
-            artificialAnalysis = nil
-            if let benchmark, benchmark.isExact {
-                // Report the measured median directly, without blending in
-                // the smaller, separate set of three conversation checks.
-                points = (benchmark.median * 10).rounded() / 10
-                return
-            }
-
-            // Prefer other builds of this release, then its upstream ECI
-            // mapped from 60...160. Size alone is a weak signal.
-            let baseline: Double
-            if let benchmark {
-                baseline = benchmark.median
-            } else if let reference {
-                baseline = min(100, max(0, reference.score - 60))
-            } else if let parametersB {
-                baseline = min(70, max(25, 50 + 5 * log2(parametersB / 4)))
-            } else {
-                baseline = 50
-            }
-            // Missing checks are different from a measured zero.
-            let value = checks.map { 0.7 * baseline + 10 * Double($0) } ?? baseline
-            points = benchmark == nil ? value.rounded() : (value * 10).rounded() / 10
-        }
+        return data
     }
 
     public init(name: String, file: String? = nil, sha256: String? = nil, specs: LocalModelSpecs? = nil,
-                quantization: String? = nil, evaluation: LocalModelEvaluation? = nil) {
+                quantization: String? = nil) {
         let labels = [name, file].compactMap { $0 }
         let total = Self.validSize(specs?.parametersB)
         let active = Self.validSize(specs?.activeParametersB)
@@ -120,7 +62,8 @@ public struct LocalModelComparison: Sendable {
         activeParametersB = active ?? (total == nil || total == parsed?.total ? parsed?.active : nil)
         self.quantization = quantization.flatMap { $0.isEmpty ? nil : Quantization($0) }
             ?? labels.lazy.compactMap(Quantization.parse).first
-        score = Score(specs: specs, sha256: sha256, checks: evaluation?.chatChecksPassed, parametersB: parametersB)
+        score = specs?.catalogScore
+        throughput = Self.throughput(specs?.kingy, sha256: sha256)
     }
 
     private static func validSize(_ size: Double?) -> Double? {

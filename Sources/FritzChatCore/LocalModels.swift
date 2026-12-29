@@ -425,7 +425,7 @@ public extension LocalModelMetadata {
     var modelSHA256: String? { nil }
     var comparison: LocalModelComparison {
         LocalModelComparison(name: name, file: modelFilename, sha256: modelSHA256, specs: modelSpecs,
-                             quantization: quantization, evaluation: localEvaluation)
+                             quantization: quantization)
     }
     var isArchived: Bool { false }
     var localEvaluation: LocalModelEvaluation? { nil }

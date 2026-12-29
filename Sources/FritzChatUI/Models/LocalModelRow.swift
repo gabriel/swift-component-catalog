@@ -45,7 +45,7 @@ public struct LocalModelRow: Identifiable {
 
     var familyKey: String { family.lowercased() }
     let comparison: LocalModelComparison
-    var score: LocalModelComparison.Score? { isChat || kind == "LLM" ? comparison.score : nil }
+    var score: LocalModelSpecs.CatalogScore? { isChat || kind == "LLM" ? comparison.score : nil }
     let estimatedTokensPerSecond: ClosedRange<Int>?
     var speedMidpoint: Double? {
         estimatedTokensPerSecond.map { (Double($0.lowerBound) + Double($0.upperBound)) / 2 }
