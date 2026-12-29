@@ -30,20 +30,24 @@ struct LocalModelLine: View {
             if let column = sortedBy?.column, comparisons.contains(column) { return [column] }
             return [.memory]
         }
-        let columns: [LocalModelSort.Column] = [.family, .memory, .context, .released]
+        // Keep RAM beside the fit and download information even in a narrow list.
+        var optional: [LocalModelSort.Column] = [.family, .context, .released]
         let available = width - (showsEstimatedSpeed ? 96 : 0)
-        let count = [980, 1060, 1190, 1280].prefix { available >= $0 }.count
-        if let column = sortedBy?.column, columns.contains(column) {
-            return Set([column] + columns.filter { $0 != column }.prefix(max(0, count - 1)))
+        var count = [1060, 1190, 1280].prefix { available >= $0 }.count
+        if let column = sortedBy?.column, let index = optional.firstIndex(of: column) {
+            optional.remove(at: index)
+            optional.insert(column, at: 0)
+            count = max(1, count)
         }
-        return Set(columns.prefix(count))
+        return Set(optional.prefix(count)).union([.memory])
     }
 
     var body: some View {
         let secondary = secondaryColumns
         // Preserve the model name and quantization at compact widths.
         // Parameter counts are also in the name and remain sortable via the menu.
-        let showCounts = !showsTree && (!showsEstimatedSpeed || width >= 920)
+        let hasExtraColumn = secondary.count > 1
+        let showCounts = !showsTree && (!showsEstimatedSpeed || width >= (hasExtraColumn ? 1060 : 960))
         HStack(spacing: showsTree ? 16 : 6) {
             column(.name) { row in
                 HStack(spacing: 6) {
@@ -121,7 +125,7 @@ struct LocalModelLine: View {
             }
             // At minimum width a manually selected secondary metric takes
             // the hardware column's place. Keep the rankings visible.
-            if showsTree || width >= 890 || secondary.isEmpty {
+            if !hasExtraColumn || width >= (showsEstimatedSpeed ? 940 : 890) {
                 Group {
                     if let row { fit(row) }
                     else { Text("This Mac").font(.caption.weight(.medium)).foregroundStyle(.secondary) }

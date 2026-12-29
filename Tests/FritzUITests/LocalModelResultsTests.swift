@@ -59,6 +59,20 @@ final class LocalModelResultsTests: XCTestCase {
         XCTAssertEqual(columns(.score, tree: false), [.family, .memory])
     }
 
+    @MainActor func testListKeepsEstimatedRAMAlongsideSpeedAndSelectedColumns() {
+        func columns(_ width: CGFloat, sort: LocalModelSort.Column = .score) -> Set<LocalModelSort.Column> {
+            LocalModelLine(hardware: mac, sortedBy: LocalModelSort(column: sort),
+                           width: width, showsTree: false, showsEstimatedSpeed: true).secondaryColumns
+        }
+        for width: CGFloat in [800, 960, 1120] {
+            XCTAssertEqual(columns(width), [.memory])
+            XCTAssertEqual(columns(width, sort: .memory), [.memory])
+            XCTAssertEqual(columns(width, sort: .context), [.memory, .context])
+        }
+        XCTAssertEqual(columns(1200), [.memory, .family])
+        XCTAssertEqual(columns(1400), [.memory, .family, .context, .released])
+    }
+
     func testOnlyPublishedScoresRankModelsAndMissingScoresStayLast() throws {
         func specs(_ points: Double?) -> [String: Any] {
             var values: [String: Any] = [
