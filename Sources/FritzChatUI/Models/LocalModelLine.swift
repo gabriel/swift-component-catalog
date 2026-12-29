@@ -19,20 +19,28 @@ struct LocalModelLine: View {
     var showsEstimatedSpeed = false
     var sort: ((LocalModelSort.Column) -> Void)?
     var expanded = false
+    var groupsVariants = false
+    var variants: LocalModelResults.Variants?
+    var shared: Set<LocalModelSort.Column> = []
+    var pick = false
+
+    private var isVariant: Bool { variants == nil && !shared.isEmpty }
 
     // Summary and header always use the same width. Keep the selected
     // secondary column visible when space is tight. Version is menu-only.
     var secondaryColumns: Set<LocalModelSort.Column> {
         if showsTree {
+            if groupsVariants, sortedBy?.column == .quantization || sortedBy?.column == .variant { return [.memory] }
             // Build names already contain the family and specs. Use that space
             // for the memory estimate, or the field the user chose to compare.
             let comparisons: [LocalModelSort.Column] = [.size, .active, .quantization, .variant, .context, .released]
             if let column = sortedBy?.column, comparisons.contains(column) { return [column] }
             return [.memory]
         }
-        let columns: [LocalModelSort.Column] = [.family, .memory, .context, .released]
-        let available = width - (showsEstimatedSpeed ? 96 : 0)
-        let count = [980, 1060, 1190, 1280].prefix { available >= $0 }.count
+        let columns: [LocalModelSort.Column] = groupsVariants
+            ? [.memory, .family, .context, .released] : [.family, .memory, .context, .released]
+        let available = width - (showsEstimatedSpeed ? 96 : 0) + (groupsVariants ? 133 : 0)
+        let count = max(groupsVariants ? 1 : 0, [980, 1060, 1190, 1280].prefix { available >= $0 }.count)
         if let column = sortedBy?.column, columns.contains(column) {
             return Set([column] + columns.filter { $0 != column }.prefix(max(0, count - 1)))
         }
@@ -47,15 +55,24 @@ struct LocalModelLine: View {
         HStack(spacing: showsTree ? 16 : 6) {
             column(.name) { row in
                 HStack(spacing: 6) {
-                    Text(row.name).truncationMode(.middle).help([row.name, row.help].joined(separator: "\n"))
+                    if let variants {
+                        Text(variants.key.title).fontWeight(.medium).truncationMode(.middle)
+                            .help(variants.key.repository)
+                        Text("\(variants.rows.count) variants").font(.caption).foregroundStyle(.secondary)
+                            .fixedSize()
+                    } else {
+                        Text(isVariant ? row.comparison.quantization?.name ?? row.name : row.name)
+                            .truncationMode(.middle).help([row.name, row.help].joined(separator: "\n"))
+                        if pick { Text("Pick").font(.caption).foregroundStyle(.secondary) }
+                    }
                     if !row.isChat { Text(row.kind).font(.caption).foregroundStyle(.secondary) }
-                    if row.descriptor?.runtimeVerified == false {
+                    if variants == nil && row.descriptor?.runtimeVerified == false {
                         Image(systemName: "exclamationmark.triangle").help("Unverified chat")
                             .accessibilityLabel("Unverified chat")
                     }
                     Spacer(minLength: 0)
                     // The full capability list is in the expanded row.
-                    if row.capabilities.contains("Verified tools") {
+                    if variants == nil && row.capabilities.contains("Verified tools") {
                         Image(systemName: "checkmark.seal.fill").foregroundStyle(FritzStatusColor.success)
                             .accessibilityLabel("Verified tools").help("Verified tools")
                     }
@@ -107,13 +124,13 @@ struct LocalModelLine: View {
                     Text(parameterCount(row.comparison.activeParametersB)).monospacedDigit()
                 }.frame(width: 51, alignment: .leading)
             }
-            if !showsTree || secondary.contains(.quantization) {
+            if !groupsVariants && (!showsTree || secondary.contains(.quantization)) {
                 column(.quantization) { row in
                     Text(row.comparison.quantization?.format ?? "—")
                         .help(row.comparison.quantization?.name ?? "Unknown quantization")
                 }.frame(width: 66, alignment: .leading)
             }
-            if !showsTree || secondary.contains(.variant) {
+            if !groupsVariants && (!showsTree || secondary.contains(.variant)) {
                 column(.variant) { row in
                     Text(row.comparison.quantization?.variant ?? "—")
                         .help(row.comparison.quantization?.name ?? "Unknown quantization")
@@ -121,9 +138,10 @@ struct LocalModelLine: View {
             }
             // At minimum width a manually selected secondary metric takes
             // the hardware column's place. Keep the rankings visible.
-            if showsTree || width >= 890 || secondary.isEmpty {
+            if groupsVariants || showsTree || width >= 890 || secondary.isEmpty {
                 Group {
-                    if let row { fit(row) }
+                    if variants != nil { Color.clear }
+                    else if let row { fit(row) }
                     else { Text("This Mac").font(.caption.weight(.medium)).foregroundStyle(.secondary) }
                 }
                 .frame(width: 104, alignment: .leading)
@@ -167,12 +185,32 @@ struct LocalModelLine: View {
                 }.frame(width: 118, alignment: .leading)
             }
             column(sortedBy?.column == .status ? .status : .download) { row in
-                download(row)
+                if let variants {
+                    ZStack(alignment: .leading) {
+                        Color.clear
+                        if !expanded { variantStatus(variants) }
+                    }
+                } else {
+                    download(row)
+                }
             }.frame(width: 102, alignment: .leading)
         }
         .font(.callout)
         .lineLimit(1)
         .contentShape(Rectangle())
+    }
+
+    @ViewBuilder private func variantStatus(_ variants: LocalModelResults.Variants) -> some View {
+        if let busy = variants.rows.first(where: { $0.download?.isBusy == true }) {
+            download(busy)
+        } else if let running = variants.rows.first(where: \.isRunning) {
+            download(running)
+        } else if let failed = variants.rows.first(where: { if case .failed = $0.download { return true }; return false }) {
+            download(failed)
+        } else {
+            let installed = variants.rows.filter { $0.installed == true }.count
+            if installed > 0 { Text("\(installed) installed").foregroundStyle(.secondary) }
+        }
     }
 
     private func parameterCount(_ billions: Double?) -> String {
@@ -187,8 +225,14 @@ struct LocalModelLine: View {
     @ViewBuilder private func column<Cell: View>(
         _ column: LocalModelSort.Column, @ViewBuilder cell: (LocalModelRow) -> Cell
     ) -> some View {
-        if let row { cell(row) }
-        else {
+        if let row {
+            if column == .name || column == .download || column == .status ||
+                shared.contains(column) == (variants != nil) {
+                cell(row)
+            } else {
+                Color.clear
+            }
+        } else {
             Button {
                 sort?(column)
             } label: {

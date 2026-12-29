@@ -33,6 +33,11 @@ extension LocalModelVerification {
 public struct LocalModelRow: Identifiable {
     public let id: String
     let name: String
+    struct VariantKey: Hashable {
+        let repository: String
+        let title: String
+    }
+    let variantKey: VariantKey?
     let kind: String
     let family: String
     var versionGroup: String {
@@ -128,13 +133,19 @@ public struct LocalModelRow: Identifiable {
         }
     }
 
-    public init(id: String, name: String, kind: String = "LLM", help: String,
+    public init(id: String, name: String, variantGroup: String? = nil, kind: String = "LLM", help: String,
                 searchTerms: [String] = [], descriptor: (any LocalModelMetadata)?,
                 status: String?, isRunning: Bool, installed: Bool?,
                 context: ModelContext? = nil, isChat: Bool = true, cache: Cache? = nil,
                 download: LocalModelInstallState? = nil, estimatedTokensPerSecond: ClosedRange<Int>? = nil) {
         self.id = id
         self.name = name
+        if let title = variantGroup, !title.isEmpty, let repository = descriptor?.repository,
+           !repository.isEmpty, descriptor?.quantization != nil {
+            variantKey = VariantKey(repository: repository, title: title)
+        } else {
+            variantKey = nil
+        }
         self.kind = kind
         self.family = descriptor?.discoveryFamily ?? "Other"
         self.comparison = descriptor?.comparison ?? LocalModelComparison(name: name)
@@ -165,6 +176,7 @@ public struct LocalModelRow: Identifiable {
         self.id = id
         self.name = name
         self.kind = kind
+        variantKey = nil
         self.family = Self.familyName(family)
         self.comparison = LocalModelComparison(name: name)
         self.download = nil

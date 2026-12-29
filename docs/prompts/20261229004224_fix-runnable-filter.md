@@ -23,3 +23,7 @@ It hides models that can run with a shorter context or 8-bit cache
 ## Pre-merge checks
 
 > Recheck gabriel/swift-component-catalog #19 after the merge request log update in /Users/local/projects/components-runnable. Monitor all automatic checks on the new head through completion and report the SHA and results. Coordinate with me before any edits, fix change-related failures, commit, push and recheck. No merges, app launches or local tests. This prompt is logged.
+
+## Checks after integrating model grouping
+
+> Recheck gabriel/swift-component-catalog #19 after integrating the model grouping changes in /Users/local/projects/components-runnable. Monitor the new head through all automatic checks. Coordinate before editing, fix change-related failures, commit, push and recheck. No merges, local launches or local tests. Report the SHA, results and blockers. This prompt is logged.
