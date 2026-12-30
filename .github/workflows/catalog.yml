@@ -11,15 +11,29 @@ permissions:
 
 concurrency:
   group: catalog-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
     name: Build the macOS app and test bundles
-    runs-on: macos-26
-    timeout-minutes: 30
+    # The runner's job-start hook independently checks the repository, actor and event.
+    runs-on: >-
+      ${{ fromJSON(
+        github.repository == 'gabriel/swift-component-catalog' &&
+        github.actor == 'gabriel' && github.triggering_actor == 'gabriel' &&
+        ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+         (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/')) ||
+         (github.event_name == 'pull_request' &&
+          github.event.pull_request.user.login == 'gabriel' &&
+          github.event.pull_request.head.repo.full_name == github.repository)) &&
+        '["self-hosted", "macOS", "ARM64", "tart-public", "swift-component-catalog-ci"]' ||
+        '["macos-26"]') }}
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v5
+      - name: Prepare the shared graphical session
+        if: runner.environment == 'self-hosted'
+        uses: gabriel/macos-release/runner-ci@529582b34627e676ec566834674115cdfc219c08
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Select Xcode with Swift 6.3 or later
@@ -34,16 +48,33 @@ jobs:
           done
           echo "Swift 6.3 or later is required" >&2
           exit 1
-      - uses: jdx/mise-action@v5.2.7
+      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
         with:
           version: 2026.8.8
+          cache: ${{ runner.environment != 'self-hosted' }}
       - run: mise setup
-      - run: mise build-tests
+      # Limit both Swift builds to two jobs on the shared CI machine.
+      - run: mise run build-tests -- --jobs 2
+      - name: Run all tests and render the catalog in both appearances
+        id: previews
+        if: runner.environment == 'self-hosted'
+        env:
+          CATALOG_PREVIEW_DIRECTORY: ${{ runner.temp }}/catalog-previews
+        run: runner-ci-session swift test --skip-build --force-resolved-versions
+      - name: Save catalog previews
+        if: ${{ !cancelled() && (steps.previews.outcome == 'success' || steps.previews.outcome == 'failure') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: component-catalog-previews
+          path: ${{ runner.temp }}/catalog-previews/*.png
+          if-no-files-found: ${{ steps.previews.outcome == 'success' && 'error' || 'ignore' }}
+          retention-days: 7
       - name: Check local model ranking, filtering and memory
+        if: runner.environment == 'github-hosted'
         run: swift test --skip-build --force-resolved-versions --filter 'LocalModelResultsTests|ModelStatusMemoryTests'
       - name: Stage and inspect Component Catalog
         run: |
-          mise build
+          mise run build -- --jobs 2
           app=dist/ComponentCatalog.app
           codesign --verify --strict --deep "$app"
           test -x "$app/Contents/MacOS/ComponentCatalog"

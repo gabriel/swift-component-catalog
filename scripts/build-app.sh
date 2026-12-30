@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 configuration="${CONFIGURATION:-debug}"
-swift build --build-system swiftbuild --product ComponentCatalog --configuration "$configuration" --force-resolved-versions
+swift build --build-system swiftbuild --product ComponentCatalog --configuration "$configuration" --force-resolved-versions "$@"
 bin=$(swift build --build-system swiftbuild --configuration "$configuration" --show-bin-path)
 mkdir -p dist
 stage=$(mktemp -d dist/.catalog-XXXXXX)

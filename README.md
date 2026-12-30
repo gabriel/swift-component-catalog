@@ -98,7 +98,7 @@ The package has no dependency on either host. The chat products can be used with
 
 Add a case and its searchable symbols in [Examples.swift](Sources/ComponentCatalog/Examples.swift) and render the real component from [ExampleView](Sources/ComponentCatalog/CatalogBrowser.swift). Keep sample services in the executable target.
 
-`mise build-tests` compiles all suites. On a Mac with an active graphical session, `mise test` exercises the components and renders every gallery page in light and dark appearance. It uses nonactivating panels and captures only the current test process’s own sample windows. Set `CATALOG_PREVIEW_DIRECTORY` to an absolute output directory to save the native renders. GitHub Actions verifies the locked build and staged bundle. Fritz’s Mac mini CI also runs these tests for its pinned revision, alongside its host-specific snapshot comparisons.
+`mise build-tests` compiles all suites. On a Mac with an active graphical session, `mise test` exercises the components and renders every gallery page in light and dark appearance. It uses nonactivating panels and captures only the current test process’s own sample windows. Set `CATALOG_PREVIEW_DIRECTORY` to an absolute output directory to save the native renders. On trusted pull requests, main pushes and manual runs, GitHub Actions runs all tests in the Tart VM and saves the light and dark PNGs for seven days as `component-catalog-previews`. Hosted jobs for outside contributors run the model checks. Both paths verify the locked build and staged bundle. Fritz’s Mac mini CI also runs these tests for its pinned revision, alongside its host-specific snapshot comparisons.
 
 ## License
 
