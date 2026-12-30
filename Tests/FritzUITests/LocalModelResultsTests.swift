@@ -80,6 +80,67 @@ final class LocalModelResultsTests: XCTestCase {
         XCTAssertEqual(match.id, light.id)
     }
 
+    func testRecommendedVariantsChooseAfterFilteringAndBeforeSorting() throws {
+        let tiny = try row("Tiny", family: "Mini", memory: 2, variantGroup: "Mini",
+                           repository: "a/mini", quantization: "UD-IQ1_M", speed: 30...40)
+        let balanced = try row("Balanced", family: "Mini", memory: 8, variantGroup: "Mini",
+                               repository: "a/mini", quantization: "UD-Q4_K_M", speed: 25...30)
+        let large = try row("Large", family: "Mini", memory: 12, installed: true, variantGroup: "Mini",
+                            repository: "a/mini", quantization: "Q8_0", speed: 10...20)
+        let other = try row("Other", family: "Mini", variantGroup: "Mini", repository: "b/mini", quantization: "Q4_0")
+        let files = [large, other, tiny, balanced]
+        for layout in LocalModelLayout.allCases {
+            let matches = LocalModelResults(files, hardware: mac, layout: layout, sort: [.init(column: .download)],
+                                            download: .notDownloaded, recommendedOnly: true)
+            XCTAssertEqual(Set(matches.rows.map(\.id)), ["Balanced", "Other"])
+            XCTAssertEqual(matches.recommendations?.variantCounts["Balanced"], 2)
+            let searched = LocalModelResults(files, hardware: mac, layout: layout, query: "IQ1_M", recommendedOnly: true)
+            XCTAssertEqual(searched.rows.map(\.id), ["Tiny"])
+            XCTAssertEqual(searched.randomID(excluding: nil), "Tiny")
+            let installed = LocalModelResults(files, hardware: mac, layout: layout, recommendedOnly: true)
+            XCTAssertEqual(Set(installed.rows.map(\.id)), ["Large", "Other"])
+            XCTAssertEqual(LocalModelResults(files, hardware: mac, layout: layout).rows.count, 4)
+        }
+    }
+
+    func testRecommendationsUseChatEvidenceAndHeadroomWithoutDependingOnCatalogOrder() throws {
+        let gib: UInt64 = 1 << 30
+        let busy = LocalModelHardware(memoryGB: 32, appleSilicon: true, chip: "Apple M2 Pro", availableMemoryBytes: 20 * gib)
+        func file(_ name: String, _ quant: String, _ weights: UInt64, passed: Int? = nil,
+                  tested: Bool = false, speed: ClosedRange<Int>? = nil) throws -> LocalModelRow {
+            try row(name, passed: passed, tested: tested, weights: weights, cache: gib / 4,
+                    variantGroup: "Mini", repository: "a/mini", quantization: quant, speed: speed)
+        }
+        let tight = try file("Tight", "Q4_0", 17 * gib)
+        let light = try file("Light", "UD-IQ3_XXS", 16 * gib)
+        let measured = try file("Measured", "Q3_K_M", 16 * gib, passed: 3, tested: true)
+        let passed = try file("Passed", "Q4_0", 15 * gib, passed: 3)
+        let faster = try file("Faster", "Q4_K_M", 15 * gib, speed: 20...25)
+        let slower = try file("Slower", "Q8_0", 14 * gib, speed: 12...16)
+        for (input, expected) in [([tight, light], light), ([light, faster, slower], faster),
+                                  ([passed, faster], passed), ([measured, passed], measured)] {
+            for files in [input, Array(input.reversed())] {
+                let result = LocalModelResults(files, hardware: busy, sort: [], recommendedOnly: true)
+                XCTAssertEqual(result.rows.map(\.id), [expected.id])
+            }
+        }
+    }
+
+    func testRecommendationsDoNotFallBackToUnlikelyOrFailedFiles() throws {
+        let files = try [
+            row("Too large", memory: 48), row("Runtime failure", verified: false),
+            row("Chat failures", passed: 1), row("May fit", weights: 16 << 30),
+            row("Less context", weights: 10 << 30, cache: 12 << 30),
+        ]
+        let busy = LocalModelHardware(memoryGB: 32, appleSilicon: true, availableMemoryBytes: 16 << 30)
+        let results = LocalModelResults(files, hardware: busy, recommendedOnly: true)
+        XCTAssertTrue(results.hasMatches)
+        XCTAssertTrue(results.groups.isEmpty)
+        XCTAssertNil(results.randomID(excluding: nil))
+        XCTAssertFalse(LocalModelResults(files, hardware: busy, query: "missing", recommendedOnly: true).hasMatches)
+        XCTAssertEqual(LocalModelResults(files, hardware: busy).rows.count, files.count)
+    }
+
     func testScoreBelongsToTheBaseModelEvenWhenFilteringLeavesOneFile() throws {
         func build(_ quant: String, _ configuration: String) throws -> LocalModelRow {
             let score: [String: Any] = ["points": 24, "source": "Index", "configuration": configuration,

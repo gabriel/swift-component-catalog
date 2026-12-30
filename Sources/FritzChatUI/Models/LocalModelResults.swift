@@ -142,16 +142,18 @@ struct LocalModelResults {
     }
 
     let groups: [Group]
+    let recommendations: LocalModelRecommendations?
+    let hasMatches: Bool
     var rows: [LocalModelRow] { groups.flatMap(\.visibleRows) }
 
     init(_ rows: [LocalModelRow], hardware: LocalModelHardware, layout: LocalModelLayout = .list,
          sort: [LocalModelSort] = LocalModelSort.bestFirst, query: String = "", archive: Bool = false,
          family: String? = nil, collapsedFamilies: Set<String> = [], collapsedVersions: Set<Version> = [],
          capabilities: Set<String> = [], runnable: Bool = false, abliterated: Bool = false,
-         download: DownloadFilter = .all) {
+         download: DownloadFilter = .all, recommendedOnly: Bool = false) {
         let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let familyKey = family?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let matches = rows.filter { row in
+        let filtered = rows.filter { row in
             if let familyKey, row.familyKey != familyKey { return false }
             let model = row.descriptor
             let archived = model?.belongsInArchive(installed: row.installed == true || row.isRunning) ?? false
@@ -168,6 +170,9 @@ struct LocalModelResults {
             }
         }
 
+        hasMatches = !filtered.isEmpty
+        recommendations = recommendedOnly ? LocalModelRecommendations(matches: filtered, hardware: hardware) : nil
+        let matches = recommendations?.rows ?? filtered
         let ordered: [LocalModelRow]
         if sort.isEmpty {
             let (picks, rest) = hardware.recommendations(from: matches, quantized: \.quantized) { $0.descriptor }
