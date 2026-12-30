@@ -64,6 +64,37 @@ public struct ModelStatusButton: View {
     private let shortcuts: [Shortcut]
     private let selectModel: (LocalModelStatus) -> Void
 
+    /// The same sample used for the toolbar percentage, including its
+    /// unavailable state. Pageable memory is separate from free and cached.
+    public struct UnifiedMemory {
+        public let totalBytes: UInt64
+        public let unusedBytes: UInt64?
+        public let freeAndCachedBytes: UInt64?
+        public let pageableBytes: UInt64?
+        public let pressure: DispatchSource.MemoryPressureEvent?
+        public let expanded: Bool
+
+        init(memory: LocalModelHardware.MemoryStatus?, pressure: DispatchSource.MemoryPressureEvent?, expanded: Bool) {
+            totalBytes = memory?.totalBytes ?? ProcessInfo.processInfo.physicalMemory
+            unusedBytes = memory?.unusedBytes
+            freeAndCachedBytes = memory?.freeAndCachedBytes
+            pageableBytes = memory?.pageableAppBytes
+            self.pressure = pressure
+            self.expanded = expanded
+        }
+    }
+
+    private var unifiedMemoryContent: ((UnifiedMemory) -> AnyView)?
+
+    /// Replace only the Unified Memory section inside the open popover.
+    /// The host can add app-specific readings and actions without taking
+    /// over sampling, model status, GPU, swap or last-attempt details.
+    public func unifiedMemory<Content: View>(@ViewBuilder _ content: @escaping (UnifiedMemory) -> Content) -> Self {
+        var button = self
+        button.unifiedMemoryContent = { AnyView(content($0)) }
+        return button
+    }
+
     public struct Shortcut {
         let title: LocalizedStringKey
         let systemImage: String
@@ -186,7 +217,8 @@ public struct ModelStatusButton: View {
 
     private func details(summary: String, weights: String?) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            SystemMemoryDetails(memory: systemMemory, readings: readings, showGPU: showsGPUMemory, expanded: tab == .details)
+            SystemMemoryDetails(memory: systemMemory, readings: readings, showGPU: showsGPUMemory,
+                                expanded: tab == .details, unifiedMemory: unifiedMemoryContent)
             ForEach(models) { model in
                 VStack(alignment: .leading, spacing: 6) {
                     Button {

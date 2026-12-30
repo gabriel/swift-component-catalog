@@ -5,6 +5,16 @@ import Metal
 import XCTest
 
 final class ModelStatusMemoryTests: XCTestCase {
+    func testCustomSummaryPreservesUnavailableReadings() {
+        let summary = ModelStatusButton.UnifiedMemory(memory: nil, pressure: nil, expanded: false)
+        XCTAssertEqual(summary.totalBytes, ProcessInfo.processInfo.physicalMemory)
+        XCTAssertNil(summary.unusedBytes)
+        XCTAssertNil(summary.freeAndCachedBytes)
+        XCTAssertNil(summary.pageableBytes)
+        XCTAssertNil(summary.pressure)
+        XCTAssertFalse(summary.expanded)
+    }
+
     @MainActor
     func testGPUMemoryRequiresAnActiveInProcessModel() {
         func showsGPU(_ phases: [LocalModelStatus.Phase], inProcess: Bool = true) -> Bool {
@@ -61,6 +71,14 @@ final class ModelStatusMemoryTests: XCTestCase {
         XCTAssertEqual(memory.unusedBytes, 3 * gib / 2)
         XCTAssertEqual(memory.wiredBytes, 6 * gib)
         XCTAssertEqual(memory.compressedBytes, 27 * gib / 4)
+
+        let summary = ModelStatusButton.UnifiedMemory(memory: memory, pressure: .warning, expanded: true)
+        XCTAssertEqual(summary.totalBytes, 32 * gib)
+        XCTAssertEqual(summary.unusedBytes, memory.unusedBytes)
+        XCTAssertEqual(summary.freeAndCachedBytes, memory.freeAndCachedBytes)
+        XCTAssertEqual(summary.pageableBytes, memory.pageableAppBytes)
+        XCTAssertEqual(summary.pressure, .warning)
+        XCTAssertTrue(summary.expanded)
     }
 
     func testToolbarExcludesPageableAppMemoryOnLoadedMac() {
