@@ -404,15 +404,23 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
             }
             Menu(active == 0 ? "Filters" : "Filters (\(active))") { localFilterOptions }
                 .fixedSize().help("Filter by capabilities, download status and more")
-            Spacer(minLength: 0)
             if Kinds.self == EmptyView.self {
                 let mac = hardware.chip.map { "\($0) · \(hardware.memoryGB) GB" } ?? hardware.summary
                 let budget = hardware.metalAvailable
                     ? "\(hardware.formattedBudget(requiresMetal: true)) for models" : "Metal unavailable"
-                Label("\(mac) · \(budget)", systemImage: "cpu")
-                    .font(.callout).foregroundStyle(.secondary).lineLimit(1)
-                    .help("Estimated budget for one model after allowing for other apps and Metal reserves. Chat checks again at load time.")
+                let summary = "\(mac) · \(budget)"
+                ViewThatFits(in: .horizontal) {
+                    Label(summary, systemImage: "cpu")
+                    Label("\(hardware.memoryGB) GB · \(budget)", systemImage: "cpu")
+                    Label(budget, systemImage: "cpu")
+                }
+                .font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                // Keep a long device name out of the window's intrinsic width.
+                .frame(minWidth: 0, idealWidth: 180, maxWidth: .infinity, alignment: .trailing)
+                .accessibilityLabel(summary)
+                .help("\(summary)\nEstimated budget for one model after allowing for other apps and Metal reserves. Chat checks again at load time.")
             } else {
+                Spacer(minLength: 0)
                 kinds
             }
         }
