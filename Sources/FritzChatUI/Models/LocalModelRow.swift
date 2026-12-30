@@ -50,7 +50,12 @@ public struct LocalModelRow: Identifiable {
 
     var familyKey: String { family.lowercased() }
     let comparison: LocalModelComparison
-    var score: LocalModelSpecs.CatalogScore? { isChat || kind == "LLM" ? comparison.score : nil }
+    // Sort by the published model even when filtering leaves only one file.
+    // A download never acquires its own benchmark by becoming a single row.
+    var baseScore: LocalModelSpecs.CatalogScore? { isChat || kind == "LLM" ? comparison.score : nil }
+    var score: LocalModelSpecs.CatalogScore? {
+        variantKey == nil && comparison.quantization == nil ? baseScore : nil
+    }
     let estimatedTokensPerSecond: ClosedRange<Int>?
     var speedMidpoint: Double? {
         estimatedTokensPerSecond.map { (Double($0.lowerBound) + Double($0.upperBound)) / 2 }

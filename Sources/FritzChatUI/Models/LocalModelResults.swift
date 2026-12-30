@@ -53,7 +53,7 @@ struct LocalModelSort: SortComparator, Codable {
         let left = lhs.comparison
         let right = rhs.comparison
         return switch column {
-        case .score: compareValues(lhs.score?.points, rhs.score?.points)
+        case .score: compareValues(lhs.baseScore?.points, rhs.baseScore?.points)
         case .speed: compareValues(lhs.speedMidpoint, rhs.speedMidpoint)
         case .popularity: compareValues(lhs.popularity, rhs.popularity)
         case .family: compareValues(lhs.familyKey, rhs.familyKey, using: { $0.localizedStandardCompare($1) })
@@ -90,11 +90,16 @@ struct LocalModelResults {
         let rows: [LocalModelRow]
         let pickID: String?
 
+        var score: LocalModelSpecs.CatalogScore? {
+            guard let score = rows.first?.baseScore,
+                  rows.allSatisfy({ $0.baseScore == score }) else { return nil }
+            return score
+        }
+
         // Only values shared by every file belong on the parent.
         var sharedColumns: Set<LocalModelSort.Column> {
             let first = rows[0]
-            var columns: Set<LocalModelSort.Column> = [.family, .popularity]
-            if rows.allSatisfy({ $0.score == first.score }) { columns.insert(.score) }
+            var columns: Set<LocalModelSort.Column> = [.family, .popularity, .score]
             if rows.allSatisfy({ $0.comparison.parametersB == first.comparison.parametersB }) { columns.insert(.size) }
             if rows.allSatisfy({ $0.comparison.activeParametersB == first.comparison.activeParametersB }) { columns.insert(.active) }
             if rows.allSatisfy({ $0.releaseDate == first.releaseDate }) { columns.insert(.released) }

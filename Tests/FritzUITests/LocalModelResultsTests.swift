@@ -80,6 +80,32 @@ final class LocalModelResultsTests: XCTestCase {
         XCTAssertEqual(match.id, light.id)
     }
 
+    func testScoreBelongsToTheBaseModelEvenWhenFilteringLeavesOneFile() throws {
+        func build(_ quant: String, _ configuration: String) throws -> LocalModelRow {
+            let score: [String: Any] = ["points": 24, "source": "Index", "configuration": configuration,
+                                        "as_of": "2026-12-29", "source_url": "https://example.org/result"]
+            return try row("Mini " + quant, family: "Mini", specs: ["catalog_score": score],
+                           variantGroup: "Mini", repository: "a/mini", quantization: quant)
+        }
+        let first = try build("IQ1_M", "Mini")
+        let second = try build("IQ3_XXS", "Mini")
+        for layout in LocalModelLayout.allCases {
+            func listing(_ rows: [LocalModelRow], query: String = "") throws -> LocalModelResults.Listing {
+                let results = LocalModelResults(rows, hardware: mac, layout: layout, query: query)
+                let section = try XCTUnwrap(results.groups.first)
+                return try XCTUnwrap((section.versions.first ?? section).listings.first)
+            }
+            guard case .variants(let group) = try listing([first, second]),
+                  case .single(let single) = try listing([first, second], query: "IQ1_M"),
+                  case .variants(let conflicting) = try listing([first, build("Q4_K_M", "Other")])
+            else { return XCTFail("Unexpected model groups") }
+            XCTAssertEqual(group.score?.points, 24)
+            XCTAssertTrue(group.rows.allSatisfy { $0.score == nil })
+            XCTAssertNil(single.score)
+            XCTAssertNil(conflicting.score)
+        }
+    }
+
     func testRecommendationsKeepSiblingsTogetherAndIdentifyTheExactPick() throws {
         let pick = try row("A Q4", family: "A", passed: 3, variantGroup: "A", repository: "a/a", quantization: "Q4_K_M")
         let sibling = try row("A Q8", family: "A", passed: 0, variantGroup: "A", repository: "a/a", quantization: "Q8_0")
@@ -146,13 +172,14 @@ final class LocalModelResultsTests: XCTestCase {
         for layout in LocalModelLayout.allCases {
             let result = LocalModelResults(input, hardware: mac, layout: layout)
             XCTAssertEqual(result.rows.map(\.id), [passed.id, failed.id, zero.id, removed.id, imported.id])
-            XCTAssertEqual(result.rows.compactMap { $0.score?.points }, [12.5, 12.5, 0])
+            XCTAssertEqual(result.rows.compactMap { $0.baseScore?.points }, [12.5, 12.5, 0])
             let lowest = LocalModelResults(input, hardware: mac, layout: layout, sort: [.init(column: .score)])
             XCTAssertEqual(lowest.rows.map(\.id), [zero.id, passed.id, failed.id, removed.id, imported.id])
         }
         XCTAssertNil(imported.score)
         XCTAssertNil(removed.score)
-        let score = try XCTUnwrap(passed.score)
+        XCTAssertNil(passed.score)
+        let score = try XCTUnwrap(failed.score)
         XCTAssertTrue(score.explanation.contains("Catalog index"))
         XCTAssertTrue(score.explanation.contains("Sample (Xhigh) before quantization"))
         XCTAssertEqual(passed.comparison.version, "4")
