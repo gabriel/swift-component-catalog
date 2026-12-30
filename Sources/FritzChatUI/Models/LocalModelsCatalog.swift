@@ -25,6 +25,7 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
     private let capabilities: Set<String>
     private let showsEstimatedSpeed: Bool
     private let groupsVariants: Bool
+    private let offersRecommendedVariants: Bool
     private let allowsDownloadFilters: Bool
     private let clearHostFilters: (() -> Void)?
     private let resetID: UUID?
@@ -38,6 +39,7 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
     private let actions: (String) -> Actions
     private let details: (String) -> Details
     @Environment(\.scenePhase) private var scenePhase
+    private let hardwareSnapshot: (LocalModelMemory?) -> LocalModelHardware
     @State private var hardware = LocalModelHardware.current
     @Binding private var selection: String?
     @State private var query = ""
@@ -55,13 +57,16 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
     @AppStorage("localModels.collapsedVersions") private var collapsedVersionData: Data?
     @AppStorage("localModels.sortOrder") private var localSortData: Data?
     @AppStorage("localModels.downloadFilter") private var downloadFilter: DownloadFilter = .all
+    @AppStorage("localModels.showAllVariants") private var showAllVariants = false
     @AppStorage("localModels.runnableOnly") private var runnableOnly = false
     @AppStorage("localModels.abliteratedOnly") private var abliteratedOnly = false
 
     /// The host supplies its current activity and a manual check that returns
     /// a user-facing error on failure, or nil once the catalog is current.
     public init(rows: [LocalModelRow], selection: Binding<String?>, capabilities: Set<String>? = nil,
-                showsEstimatedSpeed: Bool = false, allowsDownloadFilters: Bool = true,
+                showsEstimatedSpeed: Bool = false, offersRecommendedVariants: Bool = false,
+                hardwareSnapshot: @escaping (LocalModelMemory?) -> LocalModelHardware = LocalModelHardware.current(replacing:),
+                allowsDownloadFilters: Bool = true,
                 clearHostFilters: (() -> Void)? = nil,
                 resetID: UUID? = nil, openFile: (() -> Void)? = nil,
                 importStatus: String? = nil, importModel: @escaping () -> Void,
@@ -73,6 +78,8 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
         self.rows = rows
         self.groupsVariants = rows.contains { $0.variantKey != nil }
         self.showsEstimatedSpeed = showsEstimatedSpeed
+        self.offersRecommendedVariants = offersRecommendedVariants
+        self.hardwareSnapshot = hardwareSnapshot
         self._selection = selection
         self.capabilities = capabilities ?? Set(rows.flatMap(\.capabilities))
         self.allowsDownloadFilters = allowsDownloadFilters
@@ -123,7 +130,8 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
         let results = LocalModelResults(rows, hardware: hardware, layout: layout, sort: sort, query: query,
             archive: showingArchive, family: focusedFamily, collapsedFamilies: collapsedFamilies,
             collapsedVersions: collapsedVersions, capabilities: requiredCapabilities, runnable: runnableOnly && allowsDownloadFilters,
-            abliterated: abliteratedOnly && allowsDownloadFilters, download: allowsDownloadFilters ? downloadFilter : .all)
+            abliterated: abliteratedOnly && allowsDownloadFilters, download: allowsDownloadFilters ? downloadFilter : .all,
+            recommendedOnly: offersRecommendedVariants && !showAllVariants)
         let ids = results.rows.map(\.id)
         VStack(spacing: 0) {
             modelFilters
@@ -138,7 +146,15 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
                 // download controls when the window is close to minimum height.
                 .onGeometryChange(for: Bool.self, of: { $0.size.height < 380 }) { compactBenchmarks = $0 }
                 .overlay {
-                    if results.groups.isEmpty {
+                    if results.groups.isEmpty && results.hasMatches {
+                        ContentUnavailableView {
+                            Label("No Recommended Variants", systemImage: "memorychip")
+                        } description: {
+                            Text("No matching file meets the current memory and compatibility checks. Close other apps and refresh, or try a smaller model.")
+                        } actions: {
+                            Button("Show All Variants") { showAllVariants = true }
+                        }
+                    } else if results.groups.isEmpty {
                         ContentUnavailableView {
                             Label("No Matching Models", systemImage: "magnifyingglass")
                         } actions: {
@@ -165,7 +181,7 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
             ToolbarItemGroup(placement: .primaryAction) {
                 if let refreshCatalog {
                     Button("Refresh Catalog", systemImage: catalogCurrent ? "checkmark" : "arrow.clockwise") {
-                        hardware = .current(replacing: active)
+                        hardware = hardwareSnapshot(active)
                         catalogCurrent = false
                         Task {
                             refreshError = await refreshCatalog()
@@ -199,10 +215,10 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
         }
         // Keep one memory snapshot while browsing. Download progress and
         // individual tokens must not reorder the list under the selection.
-        .onChange(of: scenePhase, initial: true) {
-            if scenePhase == .active { hardware = .current(replacing: active) }
+        .onChange(of: scenePhase) {
+            if scenePhase == .active { hardware = hardwareSnapshot(active) }
         }
-        .onChange(of: active) { hardware = .current(replacing: active) }
+        .onChange(of: active, initial: true) { hardware = hardwareSnapshot(active) }
         .task(id: catalogCurrent) {
             guard catalogCurrent else { return }
             do { try await Task.sleep(for: .seconds(2)) } catch { return }
@@ -255,6 +271,16 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
                         HStack(alignment: .firstTextBaseline, spacing: 12) {
                             Text(row.name).fontWeight(.medium).textSelection(.enabled)
                             Text(row.detailMetrics).font(.caption).foregroundStyle(.secondary)
+                        }
+                        if let count = results.recommendations?.variantCounts[id], let model = row.descriptor {
+                            HStack(spacing: 12) {
+                                Text(recommendationSummary(row, model: model))
+                                    .font(.callout).foregroundStyle(.secondary)
+                                if count > 1 {
+                                    Button("Show All \(count) Variants") { showAllVariants = true }
+                                        .buttonStyle(.link)
+                                }
+                            }
                         }
                         if row.score != nil || (row.isChat && row.comparison.throughput != nil) {
                             LocalModelScoreDetails(score: row.score, throughput: row.comparison.throughput,
@@ -337,6 +363,14 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
             }
     }
 
+    private func recommendationSummary(_ row: LocalModelRow, model: any LocalModelMetadata) -> String {
+        let budget = Double(hardware.memoryBudget(requiresMetal: model.requiresMetal))
+        let remaining = (budget - model.estimatedMemoryBytes(quantized: row.quantized)) / 1_073_741_824
+        let room = remaining.formatted(.number.precision(.fractionLength(1)))
+        let scope = model.kvCacheEstimate.map { "at \($0.tokens.formatted()) tokens" } ?? "before cache"
+        return "Estimated \(room) GiB left in the model budget \(scope)"
+    }
+
     private var runnableHelp: String {
         "Meets RAM and Metal requirements and fits the estimated budget. Chat can use a shorter window or 8-bit cache."
     }
@@ -344,6 +378,7 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
     private var modelFilters: some View {
         let active = requiredCapabilities.count + (abliteratedOnly ? 1 : 0)
             + (!showingArchive && downloadFilter != .all ? 1 : 0)
+            + (offersRecommendedVariants && runnableOnly ? 1 : 0)
         let current = sortOrder.first
         return HStack(spacing: 8) {
             sources
@@ -355,20 +390,37 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
             .fixedSize()
             .help("Score sorts by base model. For This Mac favors models that fit and passed chat checks.")
             familyFilter
-            ModelPickerFilterButton(title: "Runnable", isSelected: runnableOnly) { runnableOnly.toggle() }
-                .disabled(!allowsDownloadFilters)
-                .help(runnableHelp)
+            if offersRecommendedVariants {
+                Picker("Variants", selection: $showAllVariants) {
+                    Text("Recommended").tag(false)
+                    Text("All Variants").tag(true)
+                }
+                .labelsHidden().pickerStyle(.segmented).fixedSize()
+                .help("Recommended shows one file per model that likely fits this Mac, favoring chat checks, memory headroom and speed.")
+            } else {
+                ModelPickerFilterButton(title: "Runnable", isSelected: runnableOnly) { runnableOnly.toggle() }
+                    .disabled(!allowsDownloadFilters)
+                    .help(runnableHelp)
+            }
             Menu(active == 0 ? "Filters" : "Filters (\(active))") { localFilterOptions }
                 .fixedSize().help("Filter by capabilities, download status and more")
-            Spacer(minLength: 0)
             if Kinds.self == EmptyView.self {
                 let mac = hardware.chip.map { "\($0) · \(hardware.memoryGB) GB" } ?? hardware.summary
                 let budget = hardware.metalAvailable
                     ? "\(hardware.formattedBudget(requiresMetal: true)) for models" : "Metal unavailable"
-                Label("\(mac) · \(budget)", systemImage: "cpu")
-                    .font(.callout).foregroundStyle(.secondary).lineLimit(1)
-                    .help("Estimated budget for one model after allowing for other apps and Metal reserves. Chat checks again at load time.")
+                let summary = "\(mac) · \(budget)"
+                ViewThatFits(in: .horizontal) {
+                    Label(summary, systemImage: "cpu")
+                    Label("\(hardware.memoryGB) GB · \(budget)", systemImage: "cpu")
+                    Label(budget, systemImage: "cpu")
+                }
+                .font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                // Keep a long device name out of the window's intrinsic width.
+                .frame(minWidth: 0, idealWidth: 180, maxWidth: .infinity, alignment: .trailing)
+                .accessibilityLabel(summary)
+                .help("\(summary)\nEstimated budget for one model after allowing for other apps and Metal reserves. Chat checks again at load time.")
             } else {
+                Spacer(minLength: 0)
                 kinds
             }
         }
