@@ -135,6 +135,25 @@ import XCTest
         }
     }
 
+    func testClickingExpandedModelClosesOnlyItsDetails() async throws {
+        try await withCatalog(count: 3, layout: .families) { catalog, outline, _ in
+            catalog.selection = "1"
+            try await self.wait(in: outline) { outline.selectedRow == 2 && outline.numberOfRows == 6 }
+            let cell = outline.frameOfCell(atColumn: 0, row: 2)
+            let point = outline.convert(NSPoint(x: cell.midX, y: cell.midY), to: nil)
+            let window = try XCTUnwrap(outline.window)
+            let event = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: point,
+                modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                eventNumber: 1, clickCount: 1, pressure: 1))
+            outline.mouseDown(with: event)
+            try await self.wait(in: outline) {
+                catalog.selection == nil && outline.selectedRow == -1 && outline.numberOfRows == 5
+            }
+            XCTAssertTrue(outline.isItemExpanded(outline.item(atRow: 0)))
+            XCTAssertTrue(outline.isItemExpanded(outline.item(atRow: 1)))
+        }
+    }
+
     func testFamilyDisclosureClosesSelectedDetailsAndSurvivesRegrouping() async throws {
         try await withCatalog(count: 3, layout: .families) { catalog, outline, defaults in
             let family = try XCTUnwrap(outline.item(atRow: 0))

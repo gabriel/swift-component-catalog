@@ -22,6 +22,8 @@ public struct LocalModelSetupDialog<Destination: View, StorageAction: View, Stat
     private let installedTitle: String
     private let primaryActionTitle: String
     private let canSubmit: Bool
+    private let load: (() -> Void)?
+    private let canLoad: Bool
     private let isSaving: Bool
     private let isDownloading: Bool
     private let close: () -> Void
@@ -36,6 +38,7 @@ public struct LocalModelSetupDialog<Destination: View, StorageAction: View, Stat
                 memoryGB: Int = LocalModelHardware.current.memoryGB, installedDirectory: URL?, inline: Bool = false,
                 quantizedKVCache: Binding<Bool>? = nil, installedTitle: String = "Use Model",
                 primaryActionTitle: String, canSubmit: Bool, isSaving: Bool = false, isDownloading: Bool,
+                load: (() -> Void)? = nil, canLoad: Bool = true,
                 close: @escaping () -> Void, stopDownload: @escaping () -> Void, submit: @escaping () -> Void,
                 @ViewBuilder destination: () -> Destination,
                 @ViewBuilder storageAction: () -> StorageAction = { EmptyView() },
@@ -51,6 +54,8 @@ public struct LocalModelSetupDialog<Destination: View, StorageAction: View, Stat
         self.installedTitle = installedTitle
         self.primaryActionTitle = primaryActionTitle
         self.canSubmit = canSubmit
+        self.load = load
+        self.canLoad = canLoad
         self.isSaving = isSaving
         self.isDownloading = isDownloading
         self.close = close
@@ -129,12 +134,20 @@ public struct LocalModelSetupDialog<Destination: View, StorageAction: View, Stat
                 if isSaving { ProgressView().controlSize(.small).accessibilityLabel("Saving model") }
                 else if isDownloading { FritzButton("Stop Download", action: stopDownload) }
                 else {
+                    loadButton
                     FritzButton(isPrimary: true, action: submit) { Text(primaryActionTitle) }
                         .disabled(!canSubmit)
                 }
             }
         }
         .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder private var loadButton: some View {
+        if state == .installed, let load {
+            FritzButton("Load Model", action: load)
+                .disabled(!canSubmit || !canLoad)
+        }
     }
 
     @ViewBuilder private var cacheToggle: some View {
@@ -234,6 +247,7 @@ public struct LocalModelSetupDialog<Destination: View, StorageAction: View, Stat
             } else if isDownloading {
                 FritzButton("Stop Download", action: stopDownload)
             } else {
+                loadButton
                 FritzButton(isPrimary: true, action: submit) { Text(primaryActionTitle) }
                     .keyboardShortcut(.defaultAction)
                     .disabled(!canSubmit)
