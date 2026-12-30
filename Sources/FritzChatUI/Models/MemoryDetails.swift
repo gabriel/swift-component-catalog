@@ -138,8 +138,18 @@ struct SystemMemoryDetails: View {
     let readings: MemoryReadings?
     let inProcess: Bool
     let expanded: Bool
+    var unifiedMemory: ((ModelStatusButton.UnifiedMemory) -> AnyView)?
 
     var body: some View {
+        if let unifiedMemory {
+            unifiedMemory(.init(memory: memory, pressure: readings?.pressure, expanded: expanded))
+        } else {
+            standardSummary
+        }
+        gpuAndSwap
+    }
+
+    private var standardSummary: some View {
         VStack(alignment: .leading, spacing: 6) {
             let total = memory?.totalBytes ?? ProcessInfo.processInfo.physicalMemory
             MemoryHeading(title: "Unified Memory", subtitle: memorySize(total), symbol: "memorychip")
@@ -179,6 +189,9 @@ struct SystemMemoryDetails: View {
                     .padding(.horizontal, 10)
             }
         }
+    }
+
+    @ViewBuilder private var gpuAndSwap: some View {
         if expanded, inProcess || readings?.swap != nil {
             VStack(alignment: .leading, spacing: 6) {
                 MemoryHeading(title: inProcess ? "GPU & Swap" : "Swap", subtitle: nil,
