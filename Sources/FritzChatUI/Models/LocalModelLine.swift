@@ -85,9 +85,11 @@ struct LocalModelLine: View {
             .padding(.leading, showsTree ? 4 : 0)
             .frame(maxWidth: .infinity, alignment: .leading)
             column(.score) { row in
-                if let score = row.score {
+                if let score = variants?.score ?? row.score {
                     Text(score.label).monospacedDigit().fontWeight(.medium)
                         .accessibilityLabel(score.explanation).help(score.explanation)
+                } else if variants == nil && row.comparison.quantization != nil {
+                    Color.clear
                 } else {
                     Text("—").foregroundStyle(.secondary)
                         .accessibilityLabel("No catalog score").help("No published score for this model.")
@@ -381,7 +383,7 @@ struct LocalModelLine: View {
 private extension LocalModelSort.Column {
     var help: String {
         switch self {
-        case .score: "The catalog supplies the base model’s score before quantization. A dash means no score is available."
+        case .score: "Scores apply to base models. Individual quantizations are blank. A dash means no published score."
         case .speed: "Estimated output tokens per second on this Mac after loading. Sort by the midpoint of each range."
         case .popularity: "All-time Hugging Face downloads for the source repository. Variants share one count."
         case .download: "Download size in bytes."
@@ -403,23 +405,22 @@ extension LocalModelSpecs.CatalogScore {
 }
 
 struct LocalModelScoreDetails: View {
-    let comparison: LocalModelComparison
+    let score: LocalModelSpecs.CatalogScore?
+    let throughput: LocalModelSpecs.KingyBenchmark?
     let compact: Bool
     @State private var showingResults = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
-                if let score = comparison.score {
+                if let score {
                     if let url = URL(string: score.sourceURL), url.scheme == "https" {
                         Link(score.explanation, destination: url)
                     } else {
                         Text(score.explanation)
                     }
-                } else {
-                    Text("No published score for this model.").foregroundStyle(.secondary)
                 }
-                if let source = comparison.throughput {
+                if let source = throughput {
                     if compact {
                         Spacer(minLength: 0)
                         Button("Throughput") { showingResults = true }
@@ -438,7 +439,7 @@ struct LocalModelScoreDetails: View {
                     }
                 }
             }
-            if !compact, let source = comparison.throughput { measurements(source) }
+            if !compact, let source = throughput { measurements(source) }
         }
         .font(.callout)
     }

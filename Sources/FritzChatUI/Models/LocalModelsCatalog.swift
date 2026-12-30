@@ -257,7 +257,8 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
                             Text(row.detailMetrics).font(.caption).foregroundStyle(.secondary)
                         }
                         if row.score != nil || (row.isChat && row.comparison.throughput != nil) {
-                            LocalModelScoreDetails(comparison: row.comparison, compact: compactBenchmarks)
+                            LocalModelScoreDetails(score: row.score, throughput: row.comparison.throughput,
+                                                   compact: compactBenchmarks)
                         }
                     }
                     details(id)
@@ -352,7 +353,7 @@ public struct LocalModelsCatalog<Sources: View, Kinds: View, Actions: View, Deta
             }
             .id(showsEstimatedSpeed)
             .fixedSize()
-            .help("Score ranks capability. For This Mac favors models that fit and passed chat checks.")
+            .help("Score sorts by base model. For This Mac favors models that fit and passed chat checks.")
             familyFilter
             ModelPickerFilterButton(title: "Runnable", isSelected: runnableOnly) { runnableOnly.toggle() }
                 .disabled(!allowsDownloadFilters)
