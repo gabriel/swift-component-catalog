@@ -136,7 +136,7 @@ extension View {
 struct SystemMemoryDetails: View {
     let memory: LocalModelHardware.MemoryStatus?
     let readings: MemoryReadings?
-    let inProcess: Bool
+    let showGPU: Bool
     let expanded: Bool
     var unifiedMemory: ((ModelStatusButton.UnifiedMemory) -> AnyView)?
 
@@ -192,12 +192,12 @@ struct SystemMemoryDetails: View {
     }
 
     @ViewBuilder private var gpuAndSwap: some View {
-        if expanded, inProcess || readings?.swap != nil {
+        if expanded, showGPU || readings?.swap != nil {
             VStack(alignment: .leading, spacing: 6) {
-                MemoryHeading(title: inProcess ? "GPU & Swap" : "Swap", subtitle: nil,
-                              symbol: inProcess ? "display" : "arrow.left.arrow.right")
+                MemoryHeading(title: showGPU ? "GPU & Swap" : "Swap", subtitle: nil,
+                              symbol: showGPU ? "display" : "arrow.left.arrow.right")
                 VStack(spacing: 0) {
-                    if inProcess {
+                    if showGPU {
                         let app = ProcessInfo.processInfo.processName
                         MemoryRow("\(app) GPU memory (Metal)", readings?.metal.map(memorySize) ?? "Unavailable")
                             .help("GPU allocations include the interface. The CPU and GPU share RAM, so this can overlap with model buffers.")
