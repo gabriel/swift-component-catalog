@@ -153,18 +153,23 @@ public struct ModelStatusButton: View {
         }
     }
 
+    private var hasActiveModel: Bool {
+        models.contains { $0.phase == .loaded || $0.phase == .running }
+    }
+
+    var showsGPUMemory: Bool { inProcess && hasActiveModel }
+
     @ViewBuilder private var toolbarLabel: some View {
         if compactLabel {
             MemoryUsageGroup(symbol: "memorychip") {
                 Text(systemMemory?.percentage ?? "—")
             }
         } else {
-            let active = models.contains { $0.phase == .loaded || $0.phase == .running }
             HStack(spacing: 6) {
                 if let model = chatModel ?? models.first {
-                    Image(systemName: active ? "circle.fill" : "clock.fill")
+                    Image(systemName: hasActiveModel ? "circle.fill" : "clock.fill")
                         .font(.caption)
-                        .foregroundStyle(active ? FritzStatusColor.success : FritzStatusColor.warning)
+                        .foregroundStyle(hasActiveModel ? FritzStatusColor.success : FritzStatusColor.warning)
                     Text(model.toolbarName)
                         .lineLimit(1)
                         .frame(maxWidth: 110)
@@ -181,7 +186,7 @@ public struct ModelStatusButton: View {
 
     private func details(summary: String, weights: String?) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            SystemMemoryDetails(memory: systemMemory, readings: readings, inProcess: inProcess, expanded: tab == .details)
+            SystemMemoryDetails(memory: systemMemory, readings: readings, showGPU: showsGPUMemory, expanded: tab == .details)
             ForEach(models) { model in
                 VStack(alignment: .leading, spacing: 6) {
                     Button {

@@ -5,6 +5,22 @@ import Metal
 import XCTest
 
 final class ModelStatusMemoryTests: XCTestCase {
+    @MainActor
+    func testGPUMemoryRequiresAnActiveInProcessModel() {
+        func showsGPU(_ phases: [LocalModelStatus.Phase], inProcess: Bool = true) -> Bool {
+            let models = phases.map { LocalModelStatus(id: $0.title, name: $0.title, phase: $0) }
+            return ModelStatusButton(models: models, chatModel: nil, inProcess: inProcess,
+                                     selectModel: { _ in }).showsGPUMemory
+        }
+
+        XCTAssertFalse(showsGPU([]))
+        XCTAssertFalse(showsGPU([.starting]))
+        XCTAssertFalse(showsGPU([.stopping]))
+        XCTAssertTrue(showsGPU([.loaded]))
+        XCTAssertTrue(showsGPU([.starting, .running]))
+        XCTAssertFalse(showsGPU([.loaded], inProcess: false))
+    }
+
     func testMetalReadingDoesNotRequireALoadedModel() {
         XCTAssertNil(MemoryReadings.read(inProcess: false).metal)
         let reading = MemoryReadings.read(inProcess: true)
