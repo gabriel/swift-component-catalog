@@ -476,10 +476,18 @@ private final class ModelOutlineView: NSOutlineView {
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         let index = row(at: point)
-        guard index >= 0, let group = item(atRow: index) as? Item, group.variantKey != nil,
+        guard index >= 0, let item = item(atRow: index) as? Item,
               frameOfCell(atColumn: 0, row: index).contains(point) else { return super.mouseDown(with: event) }
-        if isItemExpanded(group) { collapseItem(group) }
-        else { expandItem(group) }
+        if item.variantKey != nil {
+            if isItemExpanded(item) { collapseItem(item) }
+            else { expandItem(item) }
+        } else if item.modelID != nil, index == selectedRow, isItemExpanded(item),
+                  event.modifierFlags.isDisjoint(with: [.command, .control, .shift, .option]) {
+            // AppKit doesn't send a selection change when clicking the selected row again.
+            deselectAll(nil)
+        } else {
+            super.mouseDown(with: event)
+        }
     }
 
     override func cancelOperation(_ sender: Any?) {
